@@ -408,17 +408,18 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       const c = cfg();
       if (!client) client = root.supabase.createClient(c.supabaseUrl, keyOf(c), { auth: { persistSession: false, autoRefreshToken: false } });
       this.ch = client.channel('bolf-' + code, { config: { broadcast: { self: false, ack: false }, presence: { key: myId } } });
-      this.peerFn = null;
+      this.peerFn = null; this.meta = null;
       this.ch.on('presence', { event: 'sync' }, () => this._peers());
     }
     on(event, fn) { this.ch.on('broadcast', { event }, m => { try { fn(m && m.payload); } catch (e) { console.error(e); } }); }
     connect(meta) {
+      this.meta = meta;
       return new Promise((resolve, reject) => {
         let done = false;
         const finish = err => { if (done) return; done = true; clearTimeout(timer); if (err) reject(err); else resolve(); };
         const timer = setTimeout(() => finish(new Error('timed out')), 12000);
         this.ch.subscribe(async status => {
-          if (status === 'SUBSCRIBED') { try { await this.ch.track(meta); } catch (e) { /* presence is best effort */ } finish(); }
+          if (status === 'SUBSCRIBED') { try { await this.ch.track(this.meta); } catch (e) { /* presence is best effort */ } finish(); }
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') finish(new Error(status));
         });
       });
@@ -429,7 +430,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       if (this.ch.state !== 'joined') return;
       try { const r = this.ch.send({ type: 'broadcast', event, payload }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* dropped */ }
     }
-    track(meta) { try { return this.ch.track(meta); } catch (e) { return Promise.resolve(); } }
+    track(meta) { this.meta = meta; try { return this.ch.track(meta); } catch (e) { return Promise.resolve(); } }
     onPeers(fn) { this.peerFn = fn; this._peers(); }
     _peers() {
       if (!this.peerFn) return;
@@ -1371,9 +1372,14 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
         if (p.cd > 0 && p.state === REST) p.cd = Math.max(0, p.cd - DT);
         if (p.state === SPLASH) { p.splashT -= DT; if (p.splashT <= 0) this._respawn(p); }
       }
-      let v2max = 0;
-      for (const p of P) if (p.state === MOVE) { const v2 = p.vx * p.vx + p.vy * p.vy; if (v2 > v2max) v2max = v2; }
-      if (v2max > 0) {
+      let v2max = 0, moving = false;
+      for (const p of P) if (p.state === MOVE) {
+        moving = true;
+        const v2 = p.vx * p.vx + p.vy * p.vy;
+        if (v2 > v2max) v2max = v2;
+      }
+      // Wall hits can zero a ball's velocity while it still needs gravity.
+      if (moving) {
         const n = substeps(v2max), h = DT / n;
         for (let s = 0; s < n; s++) {
           for (const p of P) { p.ox = p.x; p.oy = p.y; } // where every ball started this substep
@@ -2379,7 +2385,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   const KEY = 'teerush.v2';
   const BASE_STATS = { speed: 1, power: 1, accuracy: 1, cooldown: 1 };
   const TUNE_V = 2; // v2: the green got much slower; older green settings are dropped for the new default
-  const Save = { trophies: 0, matches: 0, wins: 0, holes: 0, holeWins: 0, xp: 0, level: 1, pts: 0, stats: Object.assign({}, BASE_STATS), sound: true, tips: 0, tune: {}, tunev: TUNE_V, t: 0, name: '', look: Object.assign({}, BolfLook.DEFAULT), seen: 0 };
+  const Save = { trophies: 0, matches: 0, wins: 0, holes: 0, holeWins: 0, xp: 0, level: 1, pts: 0, stats: Object.assign({}, BASE_STATS), sound: true, tips: 0, tune: {}, tunev: TUNE_V, t: 0, name: '', look: Object.assign({}, BolfLook.DEFAULT), seen: 0, receipts: [] };
   // progress the locker's unlocks go by: level, matches won, holes won
   const prog = () => ({ lv: Save.level, wins: Save.wins, holes: Save.holeWins });
   const myLook = () => BolfLook.allowed(Save.look, prog());
@@ -2399,7 +2405,9 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   // Copies a saved game (from this device or the cloud) into Save, keeping only well-formed values.
   function mergeSave(d) {
     if (!d || typeof d !== 'object') return false;
-    for (const k of Object.keys(Save)) if (k !== 'stats' && k !== 'tune' && typeof d[k] === typeof Save[k]) Save[k] = d[k];
+    for (const k of Object.keys(Save)) if (!['stats', 'tune', 'receipts'].includes(k) && typeof d[k] === typeof Save[k] && (typeof d[k] !== 'number' || Number.isFinite(d[k]))) Save[k] = d[k];
+    for (const k of ['trophies', 'matches', 'wins', 'holes', 'holeWins', 'xp', 'pts']) Save[k] = Math.max(0, Math.floor(Number.isFinite(Save[k]) ? Save[k] : 0));
+    Save.receipts = cleanReceipts(d.receipts);
     if (d.stats && typeof d.stats === 'object') for (const k of STAT_KEYS) Save.stats[k] = clamp((d.stats[k] | 0) || 1, 1, STAT_MAX);
     Save.tune = {};
     if (d.tune && typeof d.tune === 'object') for (const k of Object.keys(S.TUNE)) if (typeof d.tune[k] === 'number' && isFinite(d.tune[k])) Save.tune[k] = d.tune[k];
@@ -2415,7 +2423,56 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     mergeSave(d);
   }
   function persistLocal() { try { localStorage.setItem(KEY, JSON.stringify(Save)); } catch (e) { /* storage unavailable */ } }
-  function store() { Save.t = Date.now(); persistLocal(); cloudPush(); }
+  function store() { Save.t = Date.now(); persistLocal(); cloudPush(); publishPresence(); }
+
+  // Recording a result is independent of displaying a screen. These receipts
+  // survive a reload, so repeated syncs and reconnects never award it twice.
+  const validMatchId = id => typeof id === 'string' && /^[a-zA-Z0-9:-]{1,120}$/.test(id);
+  const count = n => Number.isSafeInteger(n) && n >= 0;
+  function cleanReceipts(data) {
+    if (!Array.isArray(data)) return [];
+    const seen = new Set();
+    return data.filter(r => r && validMatchId(r.id) && !seen.has(r.id) && seen.add(r.id)).map(r => {
+      const final = r.final;
+      return { id: r.id, holes: Array.isArray(r.holes) ? [...new Set(r.holes.filter(count))] : [],
+        final: final && count(final.gain) && Number.isFinite(final.delta) && Number.isInteger(final.place) && final.place >= 1 && final.place <= 4
+          ? { gain: final.gain, delta: final.delta, place: final.place, ups: count(final.ups) ? final.ups : 0,
+              fresh: Array.isArray(final.fresh) ? final.fresh.filter(k => POWER_KEYS.includes(k)) : [],
+              gained: Array.isArray(final.gained) ? final.gained.filter(n => typeof n === 'string').map(n => n.slice(0, 80)) : [] } : null };
+    });
+  }
+  function resultReceipt(id) {
+    let r = Save.receipts.find(item => item.id === id);
+    if (!r) { r = { id, holes: [], final: null }; Save.receipts.push(r); }
+    return r;
+  }
+  function recordHoleCredit(id, hid, result) {
+    if (!validMatchId(id) || !count(hid) || !result) return false;
+    const r = resultReceipt(id);
+    if (r.holes.includes(hid)) return false;
+    r.holes.push(hid); Save.holes++;
+    if (result[0] === 1 && !result[1]) Save.holeWins++;
+    return true;
+  }
+  function awardMatch(m, me) {
+    const order = m.ranking(), place = order.indexOf(me) + 1;
+    if (!validMatchId(m.id) || !validPoints(m.points, m.roster.length) || !validOrder(order, m.roster.length) || place < 1) return null;
+    const receipt = resultReceipt(m.id);
+    if (receipt.final) return receipt.final;
+    const before = Save.trophies, had = unlocked(), beforeLook = G.progStart || prog();
+    const gain = XP_PLACE[place - 1] + 4 * m.points[me];
+    if (!Number.isSafeInteger(gain)) return null;
+    Save.trophies = Math.max(0, Save.trophies + TROPHY[place - 1]);
+    Save.xp = (Number.isFinite(Save.xp) ? Save.xp : 0) + gain;
+    let ups = 0;
+    while (Save.level < LEVEL_MAX && Save.xp >= xpNeed(Save.level)) { Save.xp -= xpNeed(Save.level); Save.level++; Save.pts++; ups++; }
+    Save.matches++;
+    if (place === 1) Save.wins++;
+    receipt.final = { place, gain, delta: Save.trophies - before, ups, fresh: unlocked().filter(k => !had.includes(k)),
+      gained: BolfLook.newlyUnlocked(beforeLook, prog()).map(f => f.item.name) };
+    store();
+    return receipt.final;
+  }
 
   // ------------------------------------------------------------ cloud save
   // Progress and settings also live in this artifact's database, one document per player
@@ -2592,7 +2649,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     G.looks = roster.map(r => (r.look ? BolfLook.clean(r.look) : BolfLook.random()));
     if (Online.role === 'host' && mode === 'match') {
       G.session.pre = hostInbox;
-      G.session.onApplied = c => { if (Online.room) Online.room.send('act', { h: Online.hid, t: G.world.tick, c }); };
+      G.session.onApplied = c => { if (Online.room) Online.room.send('act', { mid: Online.mid, h: Online.hid, t: G.world.tick, c }); };
     }
     G.bots = []; G.botBy = {};
     roster.forEach((r, i) => {
@@ -2624,14 +2681,21 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     }
     return roster;
   }
+  function newMatch(roster, options, id) {
+    const m = new S.Match(roster, options);
+    m.id = id || ('m-' + Date.now().toString(36) + '-' + myId() + '-' + Math.random().toString(36).slice(2));
+    m.phase = 'starting'; m.results = [];
+    return m;
+  }
   function startMatch() {
     G.roster = makeRoster();
     G.progStart = prog();
     const powers = shuffle(unlocked()).slice(0, 3); // three per match, dealt from your collection
-    G.match = new S.Match(G.roster, { seed: (Math.random() * 4294967296) >>> 0, target: CFG.TARGET, powers });
+    G.match = newMatch(G.roster, { seed: (Math.random() * 4294967296) >>> 0, target: CFG.TARGET, powers });
     startHole();
   }
   function startHole() {
+    G.match.phase = 'playing';
     const spec = G.match.nextSpec();
     startWorld(S.buildCourse(spec), G.roster, { powers: G.match.powers }, 'match');
     G.me = 0;
@@ -2667,16 +2731,19 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
 
   function showHoleResult() {
     const m = G.match, w = G.world;
-    const before = m.points.slice();
-    const pts = m.record(w);
-    if (Online.role === 'host') Online.room.send('hole', { hid: Online.hid, h: m.hole, points: m.points.slice(), pts, over: m.over, order: m.order, res: w.players.map(p => [p.place, p.dnf ? 1 : 0, p.strokes]) });
+    if (!m || !w || w.phase !== 'done' || m.phase !== 'playing') return;
+    const before = m.points.slice(), hid = m.hole, pts = m.record(w);
+    m.phase = 'hole';
+    const result = { mid: m.id, hid, h: m.hole, before, points: m.points.slice(), pts, over: m.over, order: m.order,
+      spec: { level: w.course.level, seed: w.course.seed, mirror: w.course.mirror, theme: w.course.theme },
+      res: w.players.map(p => [p.place, p.dnf ? 1 : 0, p.strokes]) };
+    m.results.push(result);
+    if (recordHoleCredit(m.id, hid, result.res[G.me])) store();
+    if (Online.role === 'host') Online.room.send('hole', matchInfo());
     holeResultView(before, pts);
   }
   function holeResultView(before, pts) {
-    const m = G.match, w = G.world, me = w.players[G.me];
-    Save.holes++;
-    if (me.place === 1 && !me.dnf) Save.holeWins++;
-    store();
+    const m = G.match, w = G.world;
     const win = w.players.find(p => p.place === 1 && !p.dnf);
     $('hHole').textContent = `Hole ${m.hole} · ${w.course.name}`;
     $('hTitle').textContent = win ? (win.pid === G.me ? 'You win the hole!' : `${win.name} wins the hole!`) : "Time's up!";
@@ -2719,29 +2786,25 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     G.nextAt = 0;
     if (!G.match || Online.role === 'guest') return;
     if (G.match.over) {
-      if (Online.role === 'host') Online.room.send('final', { points: G.match.points.slice(), order: G.match.ranking(), h: G.match.hole });
+      G.match.phase = 'final';
+      if (Online.role === 'host') Online.room.send('final', matchInfo());
       showFinal();
     } else if (Online.role === 'host') hostNextHole();
     else startHole();
   }
   function showFinal() {
-    const m = G.match, w = G.world, order = m.ranking(), place = order.indexOf(G.me) + 1;
-    const delta = TROPHY[place - 1] || 0, before = Save.trophies;
-    Save.trophies = Math.max(0, Save.trophies + delta);
-    const gain = (XP_PLACE[place - 1] || 10) + 4 * m.points[G.me];
-    const had = unlocked();
-    let ups = 0;
-    Save.xp += gain;
-    while (Save.level < LEVEL_MAX && Save.xp >= xpNeed(Save.level)) { Save.xp -= xpNeed(Save.level); Save.level++; Save.pts++; ups++; }
-    const fresh = unlocked().filter(k => had.indexOf(k) < 0);
-    Save.matches++;
-    if (place === 1) Save.wins++;
-    store();
+    const m = G.match;
+    if (!m || G.me < 0 || G.me >= m.roster.length) return;
+    const reward = awardMatch(m, G.me);
+    if (!reward) return;
+    m.phase = 'final';
+    const order = m.ranking(), { place, gain, delta, ups, fresh, gained } = reward;
+    // Final results need only the roster and scores, not a live world from this match.
+    const w = { players: m.roster.map((r, pid) => Object.assign({}, r, { pid, place: order.indexOf(pid) + 1 })) };
     $('rTitle').textContent = place === 1 ? 'You win!' : `${ord(place)} place`;
     $('rSub').textContent = `${m.hole} holes · ${order[0] === G.me ? 'you' : w.players[order[0]].name} reached ${m.points[order[0]]}`;
     fillPlist($('rList'), w, m, m.points, m.points, false);
-    const d = Save.trophies - before;
-    $('rDelta').textContent = (d >= 0 ? '+' : '') + d;
+    $('rDelta').textContent = (delta >= 0 ? '+' : '') + delta;
     $('rTotal').textContent = `${Save.trophies} trophies · ${league(Save.trophies)}`;
     $('rXp').textContent = `+${gain} XP`;
     let lv = ups ? `Level ${Save.level}! +${ups} stat point${ups > 1 ? 's' : ''}` : `Level ${Save.level} · ${Save.xp}/${xpNeed(Save.level)}`;
@@ -2750,9 +2813,8 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     $('rPts').hidden = !Save.pts; $('rPts').textContent = Save.pts;
     $('bAgain').disabled = Online.role === 'guest';
     $('bAgain').textContent = Online.role === 'guest' ? 'Waiting for the host…' : 'Play again';
-    const gained = G.progStart ? BolfLook.newlyUnlocked(G.progStart, prog()) : [];
     $('rUnlock').hidden = !gained.length;
-    if (gained.length) $('rUnlock').textContent = `New in your locker: ${gained.map(f => f.item.name).join(', ')}!`;
+    if (gained.length) $('rUnlock').textContent = `New in your locker: ${gained.join(', ')}!`;
     G.progStart = prog();
     showScreen('results');
     if (place === 1) Sound.win(); else Sound.lose();
@@ -2817,11 +2879,11 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   // shot starts the moment they let go and reaches the host in time to start on the same tick there.
   // Each snapshot is replayed forward with the shots that came after it, and small corrections are
   // eased in on screen instead of jumping.
-  const BUILD = '8960566e23';
+  const BUILD = '2026-12-results-v3';
   const SEAT_COLORS = ['#ffd23f', '#ff5d73', '#4cc9f0', '#b388ff'];
   const SNAP_EVERY = 1, SYNC_EVERY = 4, BOT_AFTER = 6; // the physics is bit-for-bit deterministic (only + − × ÷ and sqrt), so snapshots are a safety net
   const Online = {
-    room: null, role: null, code: '', peers: [], started: false, joinedAt: 0, seed: 0, hid: -1, spec: null,
+    room: null, role: null, code: '', peers: [], ready: false, presenceKey: '', started: false, joinedAt: 0, seed: 0, mid: '', matchNo: 0, hid: -1, spec: null,
     sawHost: false, hostGone: false, heard: 0, lastSnap: 0, snapT: 0, syncT: 0, waitNote: false, shown: -1,
     inbox: [], // host: guests' shots waiting for their tick
     base: null, baseAt: 0, baseTick: 0, acts: [], pending: null, lead: 36, relead: true, rtt: 0, // guest: replay state
@@ -2851,20 +2913,29 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     showScreen('online');
   }
   function presence() { return { id: myId(), name: Save.name, stats: Object.assign({}, Save.stats), look: myLook(), role: Online.role, at: Online.joinedAt, ver: BUILD }; }
+  function publishPresence() {
+    if (!Online.room || !Online.ready) return;
+    const meta = presence(), key = JSON.stringify(meta);
+    if (key === Online.presenceKey) return;
+    Online.presenceKey = key;
+    Online.peers = Online.peers.filter(p => p.id !== meta.id).concat([meta]);
+    try { const promise = Online.room.track(meta); if (promise && promise.catch) promise.catch(() => { Online.presenceKey = ''; }); }
+    catch (e) { Online.presenceKey = ''; }
+  }
   async function goOnline(role, code) {
     leaveOnline();
     Save.name = cleanName($('oName').value) || Save.name || 'Golfer';
     store();
     let room;
     try { room = window.BolfNet.open(code, myId()); } catch (e) { onlineMsg("Couldn't start online play: " + ((e && e.message) || 'error')); return; }
-    Object.assign(Online, { room, role, code, peers: [], started: false, joinedAt: Date.now(), seed: 0, hid: -1, spec: null, sawHost: role === 'host', hostGone: false, heard: G.time, lastSnap: G.time, inbox: [], base: null, acts: [], pending: null, relead: true, rtt: 0, shown: -1 });
+    Object.assign(Online, { room, role, code, peers: [], ready: false, presenceKey: '', started: false, joinedAt: Date.now(), seed: 0, mid: '', matchNo: 0, hid: -1, spec: null, sawHost: role === 'host', hostGone: false, heard: G.time, lastSnap: G.time, inbox: [], base: null, acts: [], pending: null, relead: true, rtt: 0, shown: -1 });
     const handlers = {
-      start: guestStart, next: guestNext, snap: guestSnap, act: guestAct, hole: guestHole, final: guestFinal, sync: guestSync, pong: guestPong,
+      start: guestSync, next: guestSync, snap: guestSnap, act: guestAct, hole: guestSync, final: guestSync, sync: guestSync, pong: guestPong,
       cmd: hostCmd, ping: hostPing, emote: onEmote,
       end: m => { if (Online.role === 'guest') onlineEnded((m && m.reason) || 'The host ended the match.'); },
     };
-    for (const k in handlers) room.on(k, handlers[k]);
-    room.onPeers(onPeers);
+    for (const k in handlers) room.on(k, msg => { if (Online.room === room) handlers[k](msg); });
+    room.onPeers(list => { if (Online.room === room) onPeers(list); });
     $('oStart').hidden = true; $('oLobby').hidden = false;
     $('oCodeShow').textContent = code;
     onlineMsg('Connecting…');
@@ -2877,6 +2948,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       return;
     }
     if (Online.room !== room) return;
+    Online.ready = true; publishPresence();
     onlineMsg('');
     renderLobby();
     if (role === 'guest') setTimeout(() => { if (Online.room === room && !Online.sawHost) onlineMsg(`No one is hosting ${code} yet. Check the code, or wait here.`); }, 4000);
@@ -2886,7 +2958,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     if (Online.role === 'host' && Online.started) Online.room.send('end', { reason: 'The host left the match.' });
     try { Online.room.leave(); } catch (e) { /* gone */ }
     const wasGuest = Online.role === 'guest';
-    Object.assign(Online, { room: null, role: null, code: '', peers: [], started: false, spec: null, inbox: [], base: null, acts: [], pending: null });
+    Object.assign(Online, { room: null, role: null, code: '', peers: [], ready: false, presenceKey: '', started: false, mid: '', matchNo: 0, spec: null, inbox: [], base: null, acts: [], pending: null });
     if (wasGuest) S.setTuning(myTune()); // back to your own settings
     $('bNext').disabled = false; $('bAgain').disabled = false; $('bAgain').textContent = 'Play again';
   }
@@ -2898,13 +2970,14 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   }
   // seats: host first, then everyone else in the order they joined (4 play)
   function seatOrder() {
-    const seen = {}, list = [];
-    for (const m of Online.peers) if (m && m.id && !seen[m.id]) { seen[m.id] = 1; list.push(m); }
+    const seen = new Set(), list = [];
+    const peers = Online.ready ? [presence(), ...Online.peers] : Online.peers;
+    for (const m of peers) if (m && typeof m.id === 'string' && !seen.has(m.id)) { seen.add(m.id); list.push(m); }
     list.sort((a, b) => (b.role === 'host') - (a.role === 'host') || (a.at || 0) - (b.at || 0));
     return list;
   }
   function onPeers(list) {
-    Online.peers = list || [];
+    Online.peers = Array.isArray(list) ? list.filter(m => m && typeof m.id === 'string') : [];
     const seats = seatOrder(), hostHere = seats.some(m => m.role === 'host');
     if (Online.role === 'guest') {
       if (hostHere) { Online.sawHost = true; Online.hostGone = false; }
@@ -2959,6 +3032,8 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     const extra = seats.length - 4, host = Online.role === 'host';
     $('oWait').textContent = host ? (extra > 0 ? `${extra} more waiting: only 4 can play` : 'Start whenever you like.') : 'Waiting for the host to start…';
     $('oGo').hidden = !host;
+    $('oGo').disabled = !host || !Online.ready;
+    if (host && !Online.ready) $('oWait').textContent = 'Connecting…';
   }
   async function shareInvite() {
     const url = location.origin + location.pathname + '?join=' + Online.code;
@@ -2968,8 +3043,10 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
 
   // ---- host
   function hostStartMatch() {
-    if (Online.role !== 'host' || !Online.room) return;
-    const seats = seatOrder().slice(0, 4), names = shuffle(BOT_NAMES.slice()), avg = {};
+    if (Online.role !== 'host' || !Online.room || !Online.ready || (Online.started && G.match && G.match.phase !== 'final')) return;
+    publishPresence();
+    const seats = [presence(), ...seatOrder().filter(m => m.id !== myId())].slice(0, 4), names = shuffle(BOT_NAMES.slice()), avg = {};
+    if (seats.some(m => m.ver !== BUILD)) { onlineMsg('Someone has a different version of the game. Everyone refresh the page, then rejoin.'); return; }
     for (const k of STAT_KEYS) avg[k] = clamp(Math.round(seats.reduce((s, m) => s + (((m.stats && m.stats[k]) | 0) || 1), 0) / Math.max(1, seats.length)), 1, STAT_MAX);
     const roster = seats.map((m, i) => {
       const st = {};
@@ -2980,21 +3057,22 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     while (roster.length < 4) roster.push({ name: names.pop(), color: SEAT_COLORS[roster.length], bot: true, off: (roster.length - 2) * 0.06, stats: Object.assign({}, avg), look: BolfLook.random() });
     const powers = shuffle(unlocked()).slice(0, 3), seed = (Math.random() * 4294967296) >>> 0;
     G.roster = roster; G.progStart = prog();
-    G.match = new S.Match(roster, { seed, target: CFG.TARGET, powers });
-    Object.assign(Online, { started: true, seed, hid: -1, spec: null, inbox: [] });
+    G.match = newMatch(roster, { seed, target: CFG.TARGET, powers });
+    Object.assign(Online, { started: true, seed: G.match.seed, mid: G.match.id, matchNo: Online.matchNo + 1, hid: -1, spec: null, inbox: [], syncT: 0 });
     Online.room.send('start', matchInfo());
     hostNextHole();
   }
   function matchInfo() {
     const m = G.match;
     return {
-      ver: BUILD, seed: m.seed, target: m.target, powers: m.powers, tune: myTune(),
+      ver: BUILD, mid: m.id, matchNo: Online.matchNo, seed: m.seed, target: m.target, powers: m.powers, tune: myTune(),
       roster: G.roster.map(r => ({ id: r.id || null, name: r.name, color: r.color, stats: r.stats, bot: !!r.bot, look: r.look })),
       points: m.points.slice(), h: m.hole, hid: Online.hid, spec: Online.spec,
-      playing: Online.hid >= 0 && G.overlay !== 'holeRes' && G.overlay !== 'results', final: G.overlay === 'results', order: m.over ? m.order : null,
+      phase: m.phase, results: m.results, order: m.over ? m.order : null,
     };
   }
   function hostNextHole() {
+    G.match.phase = 'playing';
     Online.hid = G.match.hole; // holes played so far: names this hole in every message about it
     const spec = G.match.nextSpec();
     Online.spec = spec; Online.inbox = [];
@@ -3002,11 +3080,12 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     G.me = G.roster.findIndex(r => r.id === myId());
     buildDock();
     showScreen(null);
-    Online.room.send('next', { spec, h: Online.hid, points: G.match.points.slice(), seed: G.match.seed });
+    Online.room.send('next', matchInfo());
     Online.snapT = 0;
   }
   function hostCmd(c) {
-    if (Online.role !== 'host' || !Online.started || !c || G.mode !== 'match' || !G.world || c.h !== Online.hid || c.type !== 'shot') return;
+    if (Online.role !== 'host' || !Online.started || !c || c.mid !== Online.mid || G.mode !== 'match' || !G.world || G.match.phase !== 'playing' || c.h !== Online.hid || c.type !== 'shot') return;
+    if (!Number.isInteger(c.pid) || !Number.isSafeInteger(c.seq) || c.seq <= 0 || ![c.vx, c.vy, c.x, c.y].every(Number.isFinite)) return;
     const pid = c.pid | 0, r = G.roster[pid];
     if (!r || r.left || r.id !== c.from) return; // only your own seat
     Online.inbox.push({ c: { type: 'shot', pid, seq: +c.seq, vx: +c.vx, vy: +c.vy, kind: POWERS[c.kind] ? c.kind : undefined }, x: +c.x, y: +c.y, until: G.world.tick + 180 });
@@ -3027,8 +3106,8 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   function onlineTick() {
     if (!Online.room || !Online.started) return;
     if (Online.role === 'host') {
-      const live = G.mode === 'match' && G.world && Online.hid >= 0 && G.overlay !== 'holeRes' && G.overlay !== 'results';
-      if (live && G.time >= Online.snapT) { Online.snapT = G.time + SNAP_EVERY; Online.room.send('snap', { h: Online.hid, s: G.world.snapshot() }); }
+      const live = G.mode === 'match' && G.world && Online.hid >= 0 && G.match.phase === 'playing';
+      if (live && G.time >= Online.snapT) { Online.snapT = G.time + SNAP_EVERY; Online.room.send('snap', { mid: Online.mid, h: Online.hid, s: G.world.snapshot() }); }
       if (G.time >= Online.syncT) { Online.syncT = G.time + SYNC_EVERY; Online.room.send('sync', matchInfo()); } // repairs anything a lost message missed
       G.roster.forEach((r, pid) => { if (r.goneAt && !r.left && G.time - r.goneAt > BOT_AFTER) seatToBot(pid); });
     } else {
@@ -3054,32 +3133,76 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     Online.baseTick += lead - Online.lead; Online.lead = lead;
     Online.relead = true;
   }
+  function validPoints(points, n) { return Array.isArray(points) && points.length === n && points.every(count); }
+  function validOrder(order, n) { return Array.isArray(order) && order.length === n && new Set(order).size === n && order.every(i => count(i) && i < n); }
+  function validSpec(spec) { return !!spec && Number.isInteger(spec.level) && spec.level >= 0 && spec.level < LEVELS.length && count(spec.seed); }
+  function validResult(r, n, id) {
+    return !!r && r.mid === id && count(r.hid) && r.h === r.hid + 1 && validSpec(r.spec)
+      && validPoints(r.before, n) && validPoints(r.points, n) && validPoints(r.pts, n)
+      && Array.isArray(r.res) && r.res.length === n && new Set(r.res.map(p => p && p[0])).size === n
+      && r.res.every((p, i) => Array.isArray(p) && Number.isInteger(p[0]) && p[0] >= 1 && p[0] <= n
+        && (p[1] === 0 || p[1] === 1) && count(p[2]) && r.pts[i] === (p[1] ? 0 : (CFG.POINTS[p[0] - 1] || 0))
+        && r.points[i] === r.before[i] + r.pts[i])
+      && (!r.over || validOrder(r.order, n));
+  }
+  function validMatchInfo(msg) {
+    if (!msg || !validMatchId(msg.mid) || !count(msg.matchNo) || msg.matchNo < 1 || !count(msg.seed) || !count(msg.h)) return false;
+    const roster = msg.roster, n = Array.isArray(roster) ? roster.length : 0;
+    if (n < 1 || n > 4 || !roster.every(r => r && typeof r.name === 'string' && (r.id === null || typeof r.id === 'string'))) return false;
+    const ids = roster.filter(r => r.id).map(r => r.id);
+    if (new Set(ids).size !== ids.length || !validPoints(msg.points, n) || !Number.isFinite(msg.target) || msg.target <= 0) return false;
+    if (!Array.isArray(msg.powers) || msg.powers.length > 3 || !msg.powers.every(k => POWER_KEYS.includes(k))) return false;
+    if (!['starting', 'playing', 'hole', 'final'].includes(msg.phase) || !Array.isArray(msg.results)) return false;
+    if (!msg.results.every((r, i) => validResult(r, n, msg.mid) && r.hid === i
+      && r.before.every((v, pid) => v === (i ? msg.results[i - 1].points[pid] : 0))) || msg.results.length !== msg.h) return false;
+    if (!msg.points.every((v, pid) => v === (msg.h ? msg.results[msg.h - 1].points[pid] : 0))) return false;
+    if (msg.phase === 'starting') return msg.h === 0 && msg.hid === -1;
+    if (!validSpec(msg.spec) || !count(msg.hid)) return false;
+    if (msg.phase === 'playing') return msg.hid === msg.h;
+    return msg.h > 0 && msg.hid === msg.h - 1 && (msg.phase !== 'final' || (msg.results[msg.h - 1].over && validOrder(msg.order, n)));
+  }
   function guestStart(msg) {
-    if (Online.role !== 'guest' || !msg || !msg.roster) return false;
-    heard();
+    if (Online.role !== 'guest' || !validMatchInfo(msg)) return false;
     if (msg.ver !== BUILD) { if (G.overlay === 'online') onlineMsg('The host has a different version of the game. Both refresh the page, then try again.'); return false; }
-    if (msg.roster.findIndex(r => r.id === myId()) < 0) { if (G.overlay === 'online') onlineMsg('That match already started. Stay here to play the next one.'); return false; }
-    S.setTuning(msg.tune || {}); // everyone plays by the host's settings
-    G.roster = msg.roster.map(r => Object.assign({}, r)); G.progStart = prog();
-    G.match = new S.Match(G.roster, { seed: msg.seed, target: msg.target, powers: msg.powers });
-    G.match.points = (msg.points || G.match.points).slice();
-    G.match.hole = msg.h | 0;
-    Object.assign(Online, { started: true, seed: msg.seed, hid: -1, shown: -1 });
+    if (Online.started && (msg.matchNo < Online.matchNo || (msg.matchNo === Online.matchNo && msg.mid !== Online.mid))) return false;
+    const me = msg.roster.findIndex(r => r.id === myId());
+    if (me < 0) { if (G.overlay === 'online') onlineMsg('That match already started. Stay here to play the next one.'); return false; }
+    if (Online.started && msg.mid === Online.mid) return true;
+    heard();
+    S.setTuning(msg.tune || {});
+    G.roster = msg.roster.map(r => Object.assign({}, r, { name: cleanName(r.name) || 'Golfer', look: BolfLook.clean(r.look) }));
+    G.progStart = prog(); G.me = me;
+    G.match = newMatch(G.roster, { seed: msg.seed, target: msg.target, powers: msg.powers }, msg.mid);
+    G.match.points = msg.points.slice(); G.match.hole = msg.h;
+    Object.assign(Online, { started: true, seed: msg.seed, mid: msg.mid, matchNo: msg.matchNo, hid: -1, spec: null, shown: -1, base: null, acts: [], pending: null });
     ping();
     return true;
   }
-  function guestNext(msg) {
-    if (Online.role !== 'guest' || !Online.started || !msg || !msg.spec || msg.seed !== Online.seed) return;
-    heard();
-    if (msg.points) G.match.points = msg.points.slice();
-    G.match.hole = msg.h;
-    Object.assign(Online, { hid: msg.h, spec: msg.spec, base: null, acts: [], pending: null, relead: true, lastSnap: G.time });
-    startWorld(S.buildCourse(msg.spec), G.roster, { powers: G.match.powers }, 'match', true);
+  function guestWorld(spec, hid) {
+    if (Online.hid === hid && G.mode === 'match' && G.world) return;
+    Object.assign(Online, { hid, spec, base: null, acts: [], pending: null, relead: true, lastSnap: G.time });
+    startWorld(S.buildCourse(spec), G.roster, { powers: G.match.powers }, 'match', true);
     G.me = G.roster.findIndex(r => r.id === myId());
     buildDock();
+  }
+  function recoverResults(results) {
+    let changed = false;
+    for (const result of results) {
+      if (!G.match.results.some(r => r.hid === result.hid)) G.match.results.push(result);
+      if (recordHoleCredit(G.match.id, result.hid, result.res[G.me])) changed = true;
+    }
+    if (changed) store();
+  }
+  function guestNext(msg) {
+    if (Online.role !== 'guest' || !Online.started || !msg || msg.mid !== Online.mid || msg.seed !== Online.seed || !validSpec(msg.spec)) return;
+    if (G.match.phase === 'final' || msg.hid < Online.hid || msg.h < G.match.hole) return;
+    if (msg.hid === Online.hid && G.mode === 'match') return;
+    heard();
+    guestWorld(msg.spec, msg.hid);
+    G.match.points = msg.points.slice(); G.match.hole = msg.h; G.match.phase = 'playing'; G.match.over = false; G.match.order = null;
     showScreen(null);
   }
-  const guestLive = msg => Online.role === 'guest' && Online.started && !!msg && msg.h === Online.hid && G.mode === 'match' && !!G.world && !!G.match;
+  const guestLive = msg => Online.role === 'guest' && Online.started && !!msg && msg.mid === Online.mid && msg.h === Online.hid && G.mode === 'match' && !!G.world && !!G.match && G.match.phase === 'playing';
   function guestSnap(msg) {
     if (!guestLive(msg) || !msg.s || !msg.s.p) return;
     heard();
@@ -3146,31 +3269,38 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     if (wasPhase === 'countdown' && w.phase === 'race') onEvent({ t: 'go' });
   }
   function guestHole(msg) {
-    if (Online.role !== 'guest' || !Online.started || !msg || !G.match || !G.world || msg.hid !== Online.hid || Online.shown === msg.hid) return;
+    if (Online.role !== 'guest' || !Online.started || !msg || msg.mid !== Online.mid || !G.match || !validResult(msg, G.roster.length, Online.mid)) return;
+    if (G.match.phase === 'final' || msg.hid < Online.hid || msg.h < G.match.hole || Online.shown === msg.hid) return;
     heard();
+    guestWorld(msg.spec, msg.hid);
     Online.shown = msg.hid;
-    const before = G.match.points.slice();
-    Object.assign(G.match, { points: msg.points.slice(), hole: msg.h, over: !!msg.over, order: msg.order || null });
-    (msg.res || []).forEach((r, i) => { const p = G.world.players[i]; if (p) { p.place = r[0]; p.dnf = !!r[1]; p.strokes = r[2]; } });
-    holeResultView(before, msg.pts || G.match.points.map(() => 0));
+    Object.assign(G.match, { points: msg.points.slice(), hole: msg.h, phase: 'hole', over: !!msg.over, order: msg.order || null });
+    G.world.phase = 'done'; G.world.events.length = 0;
+    msg.res.forEach((r, i) => { const p = G.world.players[i]; p.place = r[0]; p.dnf = !!r[1]; p.strokes = r[2]; });
+    holeResultView(msg.before, msg.pts);
   }
   function guestFinal(msg) {
-    if (Online.role !== 'guest' || !Online.started || !msg || !msg.order || !G.match || !G.world || G.overlay === 'results') return;
+    if (Online.role !== 'guest' || !Online.started || !msg || msg.mid !== Online.mid || !G.match || !validPoints(msg.points, G.roster.length) || !validOrder(msg.order, G.roster.length)) return;
+    if (G.match.phase === 'final') return; // preserves the locker/golfer screen while final syncs repeat
     heard();
-    Object.assign(G.match, { points: msg.points.slice(), order: msg.order, over: true });
-    if (msg.h) G.match.hole = msg.h;
+    guestWorld(msg.spec, msg.hid);
+    G.world.phase = 'done'; G.world.events.length = 0;
+    Object.assign(G.match, { points: msg.points.slice(), order: msg.order.slice(), hole: msg.h, over: true });
     showFinal();
   }
   function guestSync(msg) {
-    if (Online.role !== 'guest' || !msg || !msg.roster) return;
+    if (Online.role !== 'guest' || !msg) return;
+    if (msg.ver !== BUILD) { if (G.overlay === 'online') onlineMsg('The host has a different version of the game. Both refresh the page, then try again.'); return; }
+    if (!validMatchInfo(msg) || !guestStart(msg)) return;
     heard();
-    if ((!Online.started || msg.seed !== Online.seed) && !guestStart(msg)) return;
-    msg.roster.forEach((r, i) => { // seats that dropped out show as bots
-      if (G.roster[i]) G.roster[i].name = r.name;
-      if (G.world && G.mode === 'match' && G.world.players[i]) G.world.players[i].name = r.name;
+    msg.roster.forEach((r, i) => {
+      if (G.roster[i]) G.roster[i].name = cleanName(r.name) || 'Golfer';
+      if (G.world && G.mode === 'match' && G.world.players[i]) G.world.players[i].name = G.roster[i].name;
     });
-    if (msg.playing && msg.spec && msg.hid !== Online.hid) guestNext({ spec: msg.spec, h: msg.hid, points: msg.points, seed: msg.seed });
-    else if (msg.final && G.overlay !== 'results') guestFinal({ points: msg.points, order: msg.order, h: msg.h });
+    recoverResults(msg.results);
+    if (msg.phase === 'playing') guestNext(msg);
+    else if (msg.phase === 'hole') guestHole(msg.results[msg.results.length - 1]);
+    else if (msg.phase === 'final') guestFinal(msg);
   }
 
   // ------------------------------------------------------------ menu screens
@@ -3552,6 +3682,13 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   // Forecasts the centre line (for the camera) and both edges of the aim range (what the player sees).
   function aimPreview() {
     const a = G.aim, w = G.world, me = w.players[G.me], C = w.course;
+    // A held finger needs no new trajectory search. Include the ball, viewport,
+    // panned camera and tuning so a move, resize or changed shot invalidates it.
+    const previewKey = JSON.stringify([a.valid, a.raw, a.ux, a.uy, G.armed, me.x, me.y,
+      me.kS, me.kP, me.coneT, me.mat, me.nx, me.ny, W, H,
+      G.panned ? [G.cam.x, G.cam.y, G.cam.z] : null, CFG, myTune()]);
+    if (a.previewKey === previewKey) return;
+    a.previewKey = previewKey;
     G.aimPath.length = 0; G.aimL.length = 0; G.aimR.length = 0; G.aimLD = []; G.aimRD = []; G.aimRes = G.aimResL = G.aimResR = null;
     if (!a.valid) return;
     const kind = G.armed, bp = S.ballParams(me, kind), k = bp.k, t = S.coneT(me, kind);
@@ -3576,10 +3713,24 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     let box = aimBox(me, C);
     if (!fits(box) && a.raw > 0.02) {
       let lo = 0, hi = a.raw;
-      for (let it = 0; it < 7; it++) {
-        const mid = (lo + hi) / 2;
-        aimPaths(me, C, kind, bp, mid);
-        if (fits(aimBox(me, C))) lo = mid; else hi = mid;
+      // Fits is NOT monotonic: a stronger shot may clear a ledge that a weaker
+      // one hits. Search from high to low, including disconnected fitting
+      // ranges, then sample the first fitting interval at finer resolution.
+      // Fixed 1/16 steps and at most seven refinements bound the mobile work.
+      let found = false;
+      for (let step = Math.ceil(a.raw * 16) - 1; step >= 0; step--) {
+        const candidate = step / 16;
+        aimPaths(me, C, kind, bp, candidate);
+        if (fits(aimBox(me, C))) { lo = candidate; found = true; break; }
+        hi = candidate;
+      }
+      if (found) {
+        const width = hi - lo;
+        for (let step = 1; step < 8; step++) {
+          const candidate = hi - width * step / 8;
+          aimPaths(me, C, kind, bp, candidate);
+          if (fits(aimBox(me, C))) { lo = candidate; break; }
+        }
       }
       aimPaths(me, C, kind, bp, lo);
       box = aimBox(me, C);
@@ -3613,13 +3764,17 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     if (!g || e.pointerId !== g.id) return;
     G.gest = null;
     if (g.kind === 'pan') { if (G.unpanOnUp) { G.panned = false; G.unpanOnUp = false; } return; }
+    const w = G.world, me = w && w.players[G.me];
+    if (!G.aim || !playing() || !me || !w.canShoot(me)) { clearAim(); return; }
     G.aim.cx = e.clientX; G.aim.cy = e.clientY;
     aimParams();
+    // The final pointer position can arrive between animation frames. Commit
+    // the same complete calculation used by the preview, including its cap.
+    aimPreview();
     const a = G.aim;
     clearAim();
     if (!a.valid) return;
-    const w = G.world, me = w.players[G.me];
-    if (w.canShoot(me)) fire({ type: 'shot', pid: G.me, vx: a.vx, vy: a.vy, kind: G.armed || undefined });
+    fire({ type: 'shot', pid: G.me, vx: a.vx, vy: a.vy, kind: G.armed || undefined });
   }
   function onCancel(e) { const g = G.gest; if (g && e.pointerId === g.id) { G.gest = null; clearAim(); } }
   function fire(cmd) {
@@ -3630,7 +3785,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       const c = { type: 'shot', pid: G.me, seq: me.seq + 1, vx: cmd.vx, vy: cmd.vy, kind: cmd.kind }, x = me.x, y = me.y, t = w.tick;
       if (!w.apply(c)) return;
       Online.pending = { c, t, at: G.time, echo: false };
-      Online.room.send('cmd', Object.assign({ from: myId(), h: Online.hid, x, y }, c));
+      Online.room.send('cmd', Object.assign({ from: myId(), mid: Online.mid, h: Online.hid, x, y }, c));
       for (const e of w.events) onEvent(e);
       w.events.length = 0;
     } else G.session.send(cmd);
