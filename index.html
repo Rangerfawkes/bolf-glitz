@@ -144,6 +144,9 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
 .tunecard .row{margin:0 0 12px}
 .big.alt{background:#fff;box-shadow:0 5px 0 #b9c6be}
 .note.msg{color:var(--sun);font-weight:900}
+.passrow{display:flex;gap:10px;margin:4px 0 10px}
+.passrow input{flex:1;min-width:0;min-height:48px;border-radius:14px;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;font:800 18px/1 Nunito,sans-serif;padding:0 14px;-webkit-user-select:text;user-select:text}
+.passrow .ghost{flex:0 0 96px}
 .big[disabled]{opacity:.55;cursor:default}
 .field{display:block;margin:0 0 14px}
 .field span{display:block;font-weight:900;font-size:13px;color:var(--muted);margin-bottom:6px}
@@ -224,7 +227,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
           <button id="bCollect" class="ghost" type="button">Power-ups</button>
           <button id="bPractice" class="ghost" type="button">Practice</button>
         </div>
-        <div class="foot"><button id="bTune" class="link" type="button">Settings</button><span id="mStats"></span></div>
+        <div class="foot"><button id="bTune" class="link" type="button">Settings</button><button id="bName" class="link" type="button" hidden>Name</button><span id="mStats"></span></div>
       </div>
     </div>
   </section>
@@ -282,11 +285,30 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   <section id="tune" class="screen" hidden>
     <div class="card wide tunecard">
       <h2>Settings</h2>
-      <p class="sub">Changes apply straight away, even in the middle of a hole. Yellow values differ from the default.</p>
-      <div id="tList" class="tune"></div>
-      <p id="tSaved" class="note"></p>
-      <div class="row"><button id="tSound" class="ghost" type="button">Sound on</button><button id="tReset" class="ghost" type="button">Reset to defaults</button></div>
+      <div id="tLock" hidden>
+        <p class="sub">Only the admin can change the game settings.</p>
+        <div class="passrow"><input id="tPass" type="password" placeholder="Admin password" autocomplete="current-password" aria-label="Admin password"><button id="tUnlock" class="ghost" type="button">Unlock</button></div>
+        <p id="tLockMsg" class="note" role="status"></p>
+      </div>
+      <div id="tOpen">
+        <p id="tSub" class="sub">Changes apply straight away, even in the middle of a hole. Yellow values differ from the default.</p>
+        <div id="tList" class="tune"></div>
+        <p id="tSaved" class="note" role="status"></p>
+        <div class="row"><button id="tReset" class="ghost" type="button">Reset to defaults</button><button id="tCopy" class="ghost" type="button" hidden>Copy config.js</button></div>
+      </div>
+      <div class="row"><button id="tSound" class="ghost" type="button">Sound on</button><button id="tLockBtn" class="ghost" type="button" hidden>Lock settings</button></div>
       <button id="tBack" class="big" type="button">Done</button>
+    </div>
+  </section>
+
+  <section id="hello" class="screen" hidden>
+    <div class="card">
+      <h2>What's your name?</h2>
+      <p class="sub">Other players see it in online matches. It's saved in this browser.</p>
+      <label class="field"><span>Your name</span><input id="hName" maxlength="14" autocomplete="nickname" spellcheck="false"></label>
+      <p id="hMsg" class="note" role="status"></p>
+      <button id="hGo" class="big" type="button">Let's play</button>
+      <button id="hBack" class="ghost wide" type="button" hidden>Back</button>
     </div>
   </section>
 
@@ -1083,6 +1105,40 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     b.y = top; b.vy = 0; b.gnd = true; b.nx = 0; b.ny = -1; b.mat = GREEN;
   }
 
+  // A ball's centre must never pass through a wall. Squeezed between other balls or wedged into a
+  // sharp corner, a push could shove it inside the ground, where it stayed for the rest of the hole.
+  // Any step that carries the centre across a wall is undone, and the ball bounces off that wall.
+  function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+    const ex = dx - cx, ey = dy - cy, fx = bx - ax, fy = by - ay;
+    const d1 = ex * (ay - cy) - ey * (ax - cx), d2 = ex * (by - cy) - ey * (bx - cx);
+    if ((d1 > 0 && d2 > 0) || (d1 < 0 && d2 < 0) || d1 === 0) return false; // both on one side, or starting on the line
+    const d3 = fx * (cy - ay) - fy * (cx - ax), d4 = fx * (dy - ay) - fy * (dx - ax);
+    return !((d3 > 0 && d4 > 0) || (d3 < 0 && d4 < 0));
+  }
+  function unCross(b, C) {
+    const ax = b.ox, ay = b.oy, bx = b.x, by = b.y;
+    if (ax === bx && ay === by) return false;
+    const S = C.segs, k0 = cellKey(ax, ay), k1 = cellKey(bx, by);
+    for (let pass = 0; pass < (k0 === k1 ? 1 : 2); pass++) {
+      const list = C.grid.get(pass ? k1 : k0);
+      if (!list) continue;
+      for (let li = 0; li < list.length; li++) {
+        const o = list[li] * 8;
+        if (!segCross(ax, ay, bx, by, S[o], S[o + 1], S[o + 2], S[o + 3])) continue;
+        b.x = ax; b.y = ay;
+        const nx = S[o + 4], ny = S[o + 5], vn = b.vx * nx + b.vy * ny;
+        if (vn < 0) { b.vx -= 1.3 * vn * nx; b.vy -= 1.3 * vn * ny; }
+        return true;
+      }
+    }
+    return false;
+  }
+  // inside the ground (or outside a closed course's outline)
+  function solidAt(C, x, y) {
+    for (const q of C.polys) { const ins = pip(q.p, x, y); if (q.kind === 'outline' ? !ins : ins) return true; }
+    return false;
+  }
+
   // 0 = fine, 2 = in the cup, 4 = in water, 5 = fell out of the level
   function hazard(b, C) {
     if (b.x > C.cupL && b.x < C.cupR && b.y > C.cupY + R * 0.8 && b.y < C.cupY + CFG.CUP_D + R) return 2;
@@ -1096,6 +1152,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   }
 
   const REST2 = CFG.REST_SPEED * CFG.REST_SPEED;
+  const PUSH_MAX = R * 0.5; // most one ball is pushed out of another per substep
   function restCheck(b, dt) {
     // a ball pinned in a crevice can buzz in place forever: if it hasn't really moved, it's stopped
     const sx = b.x - b.wx, sy = b.y - b.wy;
@@ -1276,6 +1333,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       if (v2max > 0) {
         const n = substeps(v2max), h = DT / n;
         for (let s = 0; s < n; s++) {
+          for (const p of P) { p.ox = p.x; p.oy = p.y; } // where every ball started this substep
           for (const p of P) {
             if (p.state !== MOVE) continue;
             const fl = integrate(p, h, C);
@@ -1287,12 +1345,21 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
             if (hz === 2) this._holed(p); else if (hz >= 4) this._splash(p, hz === 5);
           }
           this._balls(P);
+          for (const p of P) {
+            if (p.state !== MOVE || unCross(p, C)) continue;
+            // a very long jump in one substep can pass walls the nearby-wall check doesn't list
+            const dx = p.x - p.ox, dy = p.y - p.oy;
+            if (dx * dx + dy * dy > 36 && solidAt(C, p.x, p.y) && !solidAt(C, p.ox, p.oy)) { p.x = p.ox; p.y = p.oy; p.vx *= -0.3; p.vy *= -0.3; }
+          }
         }
       }
       for (const p of P) {
         if (p.state !== MOVE) continue;
         p.moveT += DT;
-        if (restCheck(p, DT)) { this._settle(p); ev.push({ t: 'rest', pid: p.pid }); }
+        if (restCheck(p, DT)) {
+          if (solidAt(C, p.x, p.y)) this._respawn(p); // last line of defence: never stop inside the ground
+          else { this._settle(p); ev.push({ t: 'rest', pid: p.pid }); }
+        }
         else if (p.moveT > CFG.MAX_MOVE_TIME) this._respawn(p);
       }
       if (!this.practice) {
@@ -1376,16 +1443,18 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
             // Only a real hit moves a resting ball. A ball that merely leans on or settles against
             // one stops there like it would against terrain; waking the rester here let two balls
             // jammed in a corner restart each other forever.
-            const m = a.state === REST ? b : a, s = a.state === REST ? 1 : -1;
-            m.x += s * nx * pen; m.y += s * ny * pen;
+            const m = a.state === REST ? b : a, s = a.state === REST ? 1 : -1, c = pen < PUSH_MAX ? pen : PUSH_MAX;
+            m.x += s * nx * c; m.y += s * ny * c;
             const vn = (m.vx * nx + m.vy * ny) * s;
             if (vn < 0) { m.vx -= vn * nx * s; m.vy -= vn * ny * s; }
             continue;
           }
           if (a.state === REST) this._wake(a);
           if (b.state === REST) this._wake(b);
-          a.x -= (nx * pen * ia) / it; a.y -= (ny * pen * ia) / it;
-          b.x += (nx * pen * ib) / it; b.y += (ny * pen * ib) / it;
+          // deep overlaps come apart over a few substeps instead of one big shove
+          const ca = Math.min((pen * ia) / it, PUSH_MAX), cb = Math.min((pen * ib) / it, PUSH_MAX);
+          a.x -= nx * ca; a.y -= ny * ca;
+          b.x += nx * cb; b.y += ny * cb;
           const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
           if (rv < 0) {
             const J = (-(1 + CFG.BALL_E) * rv) / it;
@@ -1771,13 +1840,26 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     { k: 'bots', name: 'Bot skill', tip: 'How well the bots plan and aim', min: 0.1, max: 1, step: 0.05, f: pct },
     { k: 'botaim', name: 'Bot aim time', tip: 'How long bots take to line up a shot after their countdown ends (varies ±25%)', min: 0, max: 5, step: 0.1, f: v => v.toFixed(1) + ' s' },
   ];
-  const tv = k => (typeof Save.tune[k] === 'number' ? Save.tune[k] : S.TUNE[k]);
+  const tv = k => { const t = myTune(); return typeof t[k] === 'number' ? t[k] : S.TUNE[k]; };
 
   // ------------------------------------------------------------ save data
   const KEY = 'teerush.v2';
   const BASE_STATS = { speed: 1, power: 1, accuracy: 1, cooldown: 1 };
   const TUNE_V = 2; // v2: the green got much slower; older green settings are dropped for the new default
   const Save = { trophies: 0, matches: 0, wins: 0, holes: 0, holeWins: 0, xp: 0, level: 1, pts: 0, stats: Object.assign({}, BASE_STATS), sound: true, tips: 0, tune: {}, tunev: TUNE_V, t: 0, name: '' };
+
+  // Website settings. Everyone plays with the "tune" in config.js; only the admin can change the
+  // settings, after entering the admin password (checked against adminHash, a SHA-256 hash).
+  // An admin's changes apply on their device and in matches they host; "Copy config.js" turns them
+  // into everyone's settings. The Claude version has no config, so it has no lock.
+  const SITE = window.BOLF_CONFIG && typeof window.BOLF_CONFIG === 'object' ? window.BOLF_CONFIG : null;
+  const LOCKED = !!(SITE && typeof SITE.adminHash === 'string' && SITE.adminHash);
+  const SITE_TUNE = {};
+  if (SITE && SITE.tune && typeof SITE.tune === 'object') for (const k of Object.keys(S.TUNE)) if (typeof SITE.tune[k] === 'number' && isFinite(SITE.tune[k])) SITE_TUNE[k] = SITE.tune[k];
+  const Admin = { on: false };
+  try { Admin.on = LOCKED && localStorage.getItem('bolf.admin') === SITE.adminHash; } catch (e) { /* storage blocked: locked */ }
+  function myTune() { return LOCKED && !Admin.on ? Object.assign({}, SITE_TUNE) : Object.assign({}, SITE_TUNE, Save.tune); }
+  const baseTune = k => (typeof SITE_TUNE[k] === 'number' ? SITE_TUNE[k] : S.TUNE[k]);
   // Copies a saved game (from this device or the cloud) into Save, keeping only well-formed values.
   function mergeSave(d) {
     if (!d || typeof d !== 'object') return false;
@@ -1956,7 +2038,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   function layout() { const portrait = H >= W * 0.9; return { top: 92, bot: portrait ? 150 : 40, portrait }; }
 
   // ------------------------------------------------------------ screens
-  const SCREENS = ['menu', 'golfer', 'collect', 'pick', 'tune', 'online', 'holeRes', 'results', 'pause'];
+  const SCREENS = ['menu', 'hello', 'golfer', 'collect', 'pick', 'tune', 'online', 'holeRes', 'results', 'pause'];
   function showScreen(id) {
     for (const s of SCREENS) $(s).hidden = s !== id;
     G.overlay = id;
@@ -2151,7 +2233,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   // shot starts the moment they let go and reaches the host in time to start on the same tick there.
   // Each snapshot is replayed forward with the shots that came after it, and small corrections are
   // eased in on screen instead of jumping.
-  const BUILD = '98a99b834f';
+  const BUILD = '400941aaca';
   const SEAT_COLORS = ['#ffd23f', '#ff5d73', '#4cc9f0', '#b388ff'];
   const SNAP_EVERY = 1, SYNC_EVERY = 4, BOT_AFTER = 6; // the physics is bit-for-bit deterministic (only + − × ÷ and sqrt), so snapshots are a safety net
   const Online = {
@@ -2221,7 +2303,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     try { Online.room.leave(); } catch (e) { /* gone */ }
     const wasGuest = Online.role === 'guest';
     Object.assign(Online, { room: null, role: null, code: '', peers: [], started: false, spec: null, inbox: [], base: null, acts: [], pending: null });
-    if (wasGuest) S.setTuning(Save.tune); // back to your own settings
+    if (wasGuest) S.setTuning(myTune()); // back to your own settings
     $('bNext').disabled = false; $('bAgain').disabled = false; $('bAgain').textContent = 'Play again';
   }
   function onlineEnded(reason) {
@@ -2322,7 +2404,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   function matchInfo() {
     const m = G.match;
     return {
-      ver: BUILD, seed: m.seed, target: m.target, powers: m.powers, tune: Object.assign({}, Save.tune),
+      ver: BUILD, seed: m.seed, target: m.target, powers: m.powers, tune: myTune(),
       roster: G.roster.map(r => ({ id: r.id || null, name: r.name, color: r.color, stats: r.stats, bot: !!r.bot })),
       points: m.points.slice(), h: m.hole, hid: Online.hid, spec: Online.spec,
       playing: Online.hid >= 0 && G.overlay !== 'holeRes' && G.overlay !== 'results', final: G.overlay === 'results', order: m.over ? m.order : null,
@@ -2508,7 +2590,24 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   }
 
   // ------------------------------------------------------------ menu screens
+  function askName(then) {
+    G.afterName = then || null;
+    $('hName').value = Save.name || '';
+    $('hMsg').textContent = '';
+    $('hBack').hidden = !Save.name;
+    showScreen('hello');
+    setTimeout(() => $('hName').focus(), 60);
+  }
+  function saveName() {
+    const nm = cleanName($('hName').value);
+    if (nm.length < 2) { $('hMsg').textContent = 'Enter at least 2 characters.'; return; }
+    Save.name = nm; store();
+    const then = G.afterName; G.afterName = null;
+    if (then) then(); else showMenu();
+  }
   function renderMenu() {
+    $('bName').hidden = !SITE;
+    $('bName').textContent = Save.name ? 'Name: ' + Save.name : 'Set your name';
     $('mLvl').textContent = Save.level;
     $('mXp').style.width = (Save.level >= LEVEL_MAX ? 100 : (Save.xp / xpNeed(Save.level)) * 100) + '%';
     $('mXpTxt').textContent = Save.level >= LEVEL_MAX ? 'Max level' : `${Save.xp} / ${xpNeed(Save.level)} XP`;
@@ -2543,12 +2642,20 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     }
   }
   function applyTune() {
-    S.setTuning(Save.tune);
+    S.setTuning(myTune());
     if (G.match) G.match.target = CFG.TARGET;
     for (const b of G.bots) { if (b.off !== undefined) b.skill = clamp(tv('bots') + b.off, 0.05, 0.98); if (G.mode !== 'menu') b.aimTime = tv('botaim'); }
     dockKey = '';
   }
   function renderTune() {
+    const locked = LOCKED && !Admin.on;
+    $('tLock').hidden = !locked; $('tOpen').hidden = locked;
+    $('tCopy').hidden = $('tLockBtn').hidden = !(LOCKED && Admin.on);
+    $('tSound').textContent = Save.sound ? 'Sound on' : 'Sound off';
+    if (locked) { $('tLockMsg').textContent = ''; return; }
+    $('tSub').textContent = LOCKED ? "You're the admin. Changes apply straight away on this device and in matches you host. Yellow values differ from everyone's settings."
+      : 'Changes apply straight away, even in the middle of a hole. Yellow values differ from the default.';
+    $('tReset').textContent = LOCKED ? "Reset to everyone's settings" : 'Reset to defaults';
     const box = $('tList');
     box.textContent = '';
     for (const d of TUNE_UI) {
@@ -2560,17 +2667,64 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       const inp = document.createElement('input');
       inp.type = 'range'; inp.min = d.min; inp.max = d.max; inp.step = d.step; inp.value = tv(d.k);
       inp.setAttribute('aria-label', d.name);
-      const show = () => { const v = tv(d.k); out.textContent = d.f(v); out.classList.toggle('chg', Math.abs(v - S.TUNE[d.k]) > 1e-9); };
+      const show = () => { const v = tv(d.k); out.textContent = d.f(v); out.classList.toggle('chg', Math.abs(v - baseTune(d.k)) > 1e-9); };
       inp.addEventListener('input', () => { Save.tune[d.k] = +inp.value; applyTune(); show(); });
       inp.addEventListener('change', store);
       show();
       row.append(b, out, sm, inp);
       box.appendChild(row);
     }
-    $('tSound').textContent = Save.sound ? 'Sound on' : 'Sound off';
-    $('tSaved').textContent = Cloud.on ? 'Settings and progress save to your Claude account automatically.' : 'Settings and progress save on this device automatically.';
+    $('tSaved').textContent = LOCKED ? "To give everyone these settings, tap Copy config.js, then on GitHub edit config.js, select everything and paste."
+      : Cloud.on ? 'Settings and progress save to your Claude account automatically.' : 'Settings and progress save on this device automatically.';
   }
-  function openTune(back) { G.back = back; renderTune(); showScreen('tune'); }
+  function openTune(back) { G.back = back; renderTune(); showScreen('tune'); if (LOCKED && !Admin.on) setTimeout(() => $('tPass').focus(), 50); }
+  async function sha256hex(t) {
+    const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(d), b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function unlockAdmin() {
+    const pw = $('tPass').value;
+    if (!pw) return;
+    let h = '';
+    try { h = await sha256hex('bolf-glitz:' + pw); } catch (e) { $('tLockMsg').textContent = "This browser can't check the password (the page must be on https)."; return; }
+    if (h !== SITE.adminHash) { $('tLockMsg').textContent = 'Wrong password.'; $('tPass').select(); return; }
+    Admin.on = true;
+    try {
+      localStorage.setItem('bolf.admin', SITE.adminHash); // stays unlocked on this device until you tap Lock
+      if (localStorage.getItem('bolf.adminInit') !== SITE.adminHash) { Save.tune = {}; store(); localStorage.setItem('bolf.adminInit', SITE.adminHash); } // first time: start from everyone's settings
+    } catch (e) { /* unlocked until the page reloads */ }
+    $('tPass').value = '';
+    applyTune(); renderTune();
+  }
+  function lockAdmin() {
+    Admin.on = false;
+    try { localStorage.removeItem('bolf.admin'); } catch (e) { /* fine */ }
+    applyTune(); renderTune();
+  }
+  // the whole config.js with this device's settings as everyone's settings
+  function configText() {
+    const t = myTune(), tune = {};
+    for (const k of Object.keys(S.TUNE)) if (typeof t[k] === 'number' && Math.abs(t[k] - S.TUNE[k]) > 1e-9) tune[k] = +t[k].toFixed(4);
+    return '// Bolf Glitz website settings. Everyone plays with "tune"; only the admin can change it in the game.\n' +
+      'window.BOLF_CONFIG = {\n' +
+      `  supabaseUrl: ${JSON.stringify(SITE.supabaseUrl || '')},\n` +
+      `  supabaseKey: ${JSON.stringify(SITE.supabaseKey || SITE.supabaseAnonKey || '')},\n` +
+      `  adminHash: ${JSON.stringify(SITE.adminHash)},\n` +
+      `  tune: ${JSON.stringify(tune)},\n` +
+      '};\n';
+  }
+  async function copyConfig() {
+    const txt = configText();
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+      const ta = document.createElement('textarea'); // older browsers
+      ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    $('tSaved').textContent = ok ? 'Copied. On GitHub, open config.js, tap the pencil, select everything, paste, then Commit changes.' : "Couldn't copy here. Try again from Chrome.";
+  }
   function renderCollect() {
     const g = $('cGrid');
     g.textContent = '';
@@ -2715,15 +2869,18 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       G.aimRes = S.probe(C, me.x, me.y, v[0] * k, v[1] * k, bp, 0.45, { path: G.aimPath });
       return;
     }
-    const minZ = aimMinZoom();
+    // If you've moved the view, it stays put and the shot has to land inside what it shows.
+    // Otherwise the camera frames the shot at its normal zoom and the shot has to fit on screen.
+    const minZ = aimMinZoom(), v = G.panned ? viewRect() : null;
+    const fits = b => (v ? b.x0 >= v.x0 && b.x1 <= v.x1 && b.y0 >= v.y0 && b.y1 <= v.y1 : boxZoom(b) >= minZ);
     aimPaths(me, C, kind, bp, a.raw);
     let box = aimBox(me, C);
-    if (boxZoom(box) < minZ && a.raw > 0.02) {
+    if (!fits(box) && a.raw > 0.02) {
       let lo = 0, hi = a.raw;
       for (let it = 0; it < 7; it++) {
         const mid = (lo + hi) / 2;
         aimPaths(me, C, kind, bp, mid);
-        if (boxZoom(aimBox(me, C)) >= minZ) lo = mid; else hi = mid;
+        if (fits(aimBox(me, C))) lo = mid; else hi = mid;
       }
       aimPaths(me, C, kind, bp, lo);
       box = aimBox(me, C);
@@ -2750,7 +2907,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     if (g.kind === 'aim') { G.aim.cx = e.clientX; G.aim.cy = e.clientY; aimParams(); return; }
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     g.x = e.clientX; g.y = e.clientY; g.moved += Math.abs(dx) + Math.abs(dy);
-    if (g.moved > 6) { G.panned = true; G.cam.x -= dx / G.cam.z; G.cam.y -= dy / G.cam.z; clampCam(); }
+    if (g.moved > 6) { G.panned = true; G.cam.x -= dx / G.cam.z; G.cam.y -= dy / G.cam.z; clampCam(); keepMeInView(); }
   }
   function onUp(e) {
     const g = G.gest;
@@ -2880,8 +3037,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       }
       const ready = w.canShoot(me);
       if (ready && !G.wasReady) {
-        // the swing button appears and the camera returns to the ball; dragging now aims instead of panning
-        if (G.gest && G.gest.kind === 'pan') G.unpanOnUp = true; else G.panned = false;
+        // the swing button appears: dragging now aims instead of panning, and the view stays where you left it
         if (w.raceTime > 0.3) { Sound.ready(); vibrate(8); }
         if (!(Save.tips & 2)) { toast('Ready! Drag back anywhere and let go to swing'); Save.tips |= 2; store(); }
       }
@@ -2984,6 +3140,24 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       if (!G.panned || w.phase === 'countdown') { cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; }
     }
     clampCam();
+    if (G.panned && w.phase !== 'countdown') keepMeInView();
+  }
+  // where the screen shows the course, between the top bar and the controls (world units)
+  function viewRect() {
+    const cam = G.cam, z = cam.z, l = layout(), hw = W / (2 * z), hh = H / (2 * z);
+    return { x0: cam.x - hw, x1: cam.x + hw, y0: cam.y - hh + l.top / z, y1: cam.y + hh - l.bot / z };
+  }
+  // a panned view never loses your own ball and golfer
+  const KEEP = { side: 60, top: 100, bot: 44 };
+  function keepMeInView() {
+    if (G.me < 0 || G.mode === 'menu' || !G.world) return;
+    const me = G.world.players[G.me];
+    if (!me || me.place || me.state === STATE.SPLASH || me.state === STATE.HOLED) return;
+    const cam = G.cam, v = viewRect();
+    const xlo = me.x + KEEP.side - (v.x1 - cam.x), xhi = me.x - KEEP.side + (cam.x - v.x0);
+    const ylo = me.y + KEEP.bot - (v.y1 - cam.y), yhi = me.y - KEEP.top + (cam.y - v.y0);
+    cam.x = xlo > xhi ? me.x : clamp(cam.x, xlo, xhi);
+    cam.y = ylo > yhi ? me.y : clamp(cam.y, ylo, yhi);
   }
 
   // ------------------------------------------------------------ golfers, trails, particles
@@ -3232,6 +3406,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       }
     }
   }
+  const GOLFER = 1.6; // drawing scale of the golfers (the ball keeps its real size)
   function drawGolfers(w) {
     for (const p of w.players) {
       const g = G.gf[p.pid];
@@ -3239,10 +3414,10 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       const fx = g.x - g.nx * R, fy = g.y - g.ny * R, tx = -g.ny, ty = g.nx;
       ctx.save();
       ctx.globalAlpha = g.a;
-      ctx.translate(fx - tx * g.face * 17, fy - ty * g.face * 17);
+      ctx.translate(fx - tx * g.face * 17 * GOLFER, fy - ty * g.face * 17 * GOLFER);
       ctx.rotate(Math.atan2(g.nx, -g.ny));
       ctx.scale(g.face, 1);
-      const pop = 0.7 + 0.3 * Math.min(1, g.a * 1.2);
+      const pop = (0.7 + 0.3 * Math.min(1, g.a * 1.2)) * GOLFER;
       ctx.scale(pop, pop);
       ctx.fillStyle = 'rgba(0,0,0,0.18)'; ellipse(1, 0, 9, 2);
       ctx.lineCap = 'round'; ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 3.4;
@@ -3435,7 +3610,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     for (const p of w.players) {
       if (p.pid === G.me || p.state === STATE.SPLASH || p.state === STATE.HOLED) continue;
       const gv = G.gf[p.pid] && G.gf[p.pid].a > 0.5;
-      tags.push({ p, x: toSX(p.x), y: toSY(p.y) - (gv ? 50 : 16) * G.cam.z - 6, w: ctx.measureText(p.name).width + 22 });
+      tags.push({ p, x: toSX(p.x), y: toSY(p.y) - (gv ? 46 * GOLFER : 16) * G.cam.z - 6, w: ctx.measureText(p.name).width + 22 });
     }
     tags.sort((a, b) => b.y - a.y);
     for (let i = 0; i < tags.length; i++) {
@@ -3512,6 +3687,10 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     on('oGo', hostStartMatch);
     on('oShare', shareInvite);
     on('oBack', () => { leaveOnline(); showMenu(); });
+    on('bName', () => askName());
+    on('hGo', saveName);
+    on('hBack', showMenu);
+    $('hName').addEventListener('keydown', e => { if (e.key === 'Enter') saveName(); });
     addEventListener('pagehide', leaveOnline);
     $('oCode').addEventListener('input', () => { $('oCode').value = cleanCode($('oCode').value); });
     $('oCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('oJoin').click(); });
@@ -3527,6 +3706,10 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     on('bPTune', () => openTune('pause'));
     on('tBack', () => { store(); if (G.back === 'pause') showScreen('pause'); else { renderMenu(); showScreen('menu'); } });
     on('tReset', () => { Save.tune = {}; applyTune(); store(); renderTune(); });
+    on('tUnlock', unlockAdmin);
+    $('tPass').addEventListener('keydown', e => { if (e.key === 'Enter') unlockAdmin(); });
+    on('tCopy', copyConfig);
+    on('tLockBtn', lockAdmin);
     on('tSound', () => { Save.sound = !Save.sound; store(); $('tSound').textContent = Save.sound ? 'Sound on' : 'Sound off'; });
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -3535,7 +3718,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
 
   function start() {
     loadSave();
-    S.setTuning(Save.tune);
+    S.setTuning(myTune());
     resize();
     bindUI();
     showMenu();
@@ -3543,11 +3726,13 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     persistLocal(); // keeps the migrated settings without counting as a new save
     cloudInit();
     const jc = (/[?&]join=([A-Za-z]{4})/.exec(location.search) || [])[1];
-    if (jc && netAvailable()) openOnline(jc.toUpperCase());
+    const join = jc && netAvailable() ? () => openOnline(jc.toUpperCase()) : null;
+    if (SITE && !Save.name) askName(join); // the website asks everyone for a name first
+    else if (join) join();
   }
   start();
   // handy for debugging and tests
-  window.__teerush = { G, S, Save, Online, startMatch, startPractice, startAttract, showMenu, showHoleResult, showFinal, advance, applyTune };
+  window.__teerush = { G, S, Save, Online, Admin, myTune, startMatch, startPractice, startAttract, showMenu, showHoleResult, showFinal, advance, applyTune };
 })();
 
 </script>
