@@ -147,6 +147,24 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
 .tunecard .row{margin:0 0 12px}
 .big.alt{background:#fff;box-shadow:0 5px 0 #b9c6be}
 .note.msg{color:var(--sun);font-weight:900}
+.row.quad{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lookcard{max-width:560px}
+.lktop{display:flex;flex-direction:column;align-items:center;gap:6px;margin:0 0 10px}
+#lkPrev{width:150px;height:176px;border-radius:20px;background:linear-gradient(#a8dcff,#e3f4ff 74%,#79c96a 74%,#5aae54)}
+#lkInfo{min-height:2.6em;text-align:center;margin:0}
+.lktabs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}
+.lktabs::-webkit-scrollbar{display:none}
+.lktabs button{flex:none;min-height:38px;padding:0 13px;border-radius:12px;border:2px solid rgba(255,255,255,.18);background:rgba(0,0,0,.2);color:#fff;font:800 14px/1 Nunito,sans-serif}
+.lktabs button.on{background:var(--sun);color:#10251b;border-color:transparent}
+.lkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px;margin:0 0 14px}
+.lkitem{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 3px 7px;border-radius:14px;border:2px solid rgba(255,255,255,.14);background:rgba(0,0,0,.18);color:#fff;font:800 11px/1.15 Nunito,sans-serif;text-align:center}
+.lkitem canvas{width:66px;height:66px}
+.lkitem.on{border-color:var(--sun);background:rgba(255,210,63,.18)}
+.lkitem.peek{border-style:dashed;border-color:rgba(255,255,255,.6)}
+.lkitem.locked canvas{opacity:.4;filter:grayscale(.7)}
+.lkitem small{display:block;font-size:10px;color:var(--sun);font-weight:900}
+.lkitem svg{position:absolute;top:5px;right:6px;width:13px;height:13px;color:var(--sun)}
+@media (max-height:540px) and (min-width:600px){.lookcard{max-width:760px}.lktop{flex-direction:row;justify-content:center}#lkPrev{width:120px;height:140px}}
 .passrow{display:flex;gap:10px;margin:4px 0 10px}
 .passrow input{flex:1;min-width:0;min-height:48px;border-radius:14px;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;font:800 18px/1 Nunito,sans-serif;padding:0 14px;-webkit-user-select:text;user-select:text}
 .passrow .ghost{flex:0 0 96px}
@@ -226,8 +244,9 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
         <button id="bOnline" class="big alt" type="button" hidden>Play online</button>
         <p id="mMsg" class="note msg" role="status" hidden></p>
         <p class="note">You vs 3 rivals · first to 10 points</p>
-        <div class="row">
+        <div class="row quad">
           <button id="bGolfer" class="ghost" type="button">Golfer<em id="mPts" hidden>1</em></button>
+          <button id="bLocker" class="ghost" type="button">Locker<em id="mNew" hidden>!</em></button>
           <button id="bCollect" class="ghost" type="button">Power-ups</button>
           <button id="bPractice" class="ghost" type="button">Practice</button>
         </div>
@@ -242,6 +261,16 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       <p id="gSub" class="sub"></p>
       <ul id="gStats" class="stats"></ul>
       <button id="gBack" class="big" type="button">Done</button>
+    </div>
+  </section>
+
+  <section id="look" class="screen" hidden>
+    <div class="card wide lookcard">
+      <h2>Locker</h2>
+      <div class="lktop"><canvas id="lkPrev" aria-label="Your golfer"></canvas><p id="lkInfo" class="note"></p></div>
+      <div id="lkTabs" class="lktabs" role="tablist"></div>
+      <div id="lkGrid" class="lkgrid"></div>
+      <button id="lkBack" class="big" type="button">Done</button>
     </div>
   </section>
 
@@ -281,8 +310,9 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       <ol id="rList" class="plist"></ol>
       <div class="delta"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v2H8v-2h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3z"/><rect x="7" y="20" width="10" height="2" rx="1"/></svg><b id="rDelta">+0</b><span id="rTotal"></span></div>
       <div class="delta xp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg><b id="rXp">+0 XP</b><span id="rLvl"></span></div>
+      <p id="rUnlock" class="note msg" hidden></p>
       <button id="bAgain" class="big" type="button">Play again</button>
-      <div class="row"><button id="bRGolfer" class="ghost" type="button">Golfer<em id="rPts" hidden>1</em></button><button id="bMenu" class="ghost" type="button">Menu</button></div>
+      <div class="row"><button id="bRGolfer" class="ghost" type="button">Golfer<em id="rPts" hidden>1</em></button><button id="bRLocker" class="ghost" type="button">Locker</button><button id="bMenu" class="ghost" type="button">Menu</button></div>
     </div>
   </section>
 
@@ -1778,6 +1808,497 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
 
 </script>
 <script>
+// Bolf Glitz golfer looks: costumes, colours, skin tones, hats, face pieces and extras, with what
+// unlocks each one, and the code that draws a golfer in any combination. All original designs.
+(function (root) {
+  'use strict';
+  const TAU = Math.PI * 2, PI = Math.PI;
+
+  // ---------------------------------------------------------------- the wardrobe
+  // need: lv = player level, wins = matches won, holes = holes won (finished first)
+  const COLORS = [
+    { id: 'red', name: 'Red', v: '#e63946' }, { id: 'orange', name: 'Orange', v: '#f4842d' },
+    { id: 'yellow', name: 'Yellow', v: '#ffd23f' }, { id: 'lime', name: 'Lime', v: '#8fd14f' },
+    { id: 'green', name: 'Green', v: '#2e9e5b' }, { id: 'teal', name: 'Teal', v: '#1fb5a8' },
+    { id: 'sky', name: 'Sky', v: '#4cc9f0' }, { id: 'blue', name: 'Blue', v: '#3a6fd8' },
+    { id: 'purple', name: 'Purple', v: '#8e5cf0' }, { id: 'pink', name: 'Pink', v: '#ff6fae' },
+    { id: 'white', name: 'White', v: '#f2f3f5' }, { id: 'black', name: 'Black', v: '#2b2d42' },
+    { id: 'rainbow', name: 'Rainbow', v: '#ff6fae', need: { lv: 30 } },
+  ];
+  const SKINS = [
+    { id: 's1', name: 'Light', v: '#ffdbb5' }, { id: 's2', name: 'Fair', v: '#f3c99f' }, { id: 's3', name: 'Tan', v: '#e0ac69' },
+    { id: 's4', name: 'Brown', v: '#c68642' }, { id: 's5', name: 'Deep', v: '#8d5524' }, { id: 's6', name: 'Dark', v: '#5c3a21' },
+  ];
+  const SUITS = [
+    { id: 'golfer', name: 'Golfer' },
+    { id: 'hotdog', name: 'Hot Dog', need: { lv: 3 } },
+    { id: 'banana', name: 'Banana', need: { wins: 3 } },
+    { id: 'chicken', name: 'Chicken', need: { lv: 6 } },
+    { id: 'dino', name: 'Dinosaur', need: { holes: 15 } },
+    { id: 'astro', name: 'Astronaut', need: { lv: 10 } },
+    { id: 'shark', name: 'Shark', need: { wins: 8 } },
+    { id: 'robot', name: 'Robot', need: { lv: 14 } },
+    { id: 'ghost', name: 'Ghost', need: { holes: 40 } },
+    { id: 'pizza', name: 'Pizza Slice', need: { lv: 18 } },
+    { id: 'wizard', name: 'Wizard', need: { lv: 24 } },
+    { id: 'gold', name: 'Golden Golfer', need: { wins: 25 } },
+  ];
+  const HATS = [
+    { id: 'none', name: 'No hat', h: 0 }, { id: 'cap', name: 'Cap', h: 1.5 }, { id: 'visor', name: 'Visor', h: 0.5 },
+    { id: 'beanie', name: 'Beanie', h: 7 }, { id: 'bucket', name: 'Bucket hat', h: 3, need: { lv: 2 } },
+    { id: 'cowboy', name: 'Cowboy hat', h: 9, need: { lv: 4 } }, { id: 'party', name: 'Party hat', h: 12, need: { holes: 5 } },
+    { id: 'tophat', name: 'Top hat', h: 15, need: { lv: 7 } }, { id: 'propeller', name: 'Propeller cap', h: 6, need: { lv: 9 } },
+    { id: 'chef', name: 'Chef hat', h: 13, need: { lv: 12 } }, { id: 'viking', name: 'Viking helmet', h: 8, need: { wins: 5 } },
+    { id: 'pirate', name: 'Pirate hat', h: 7, need: { lv: 16 } }, { id: 'crown', name: 'Crown', h: 7, need: { wins: 15 } },
+    { id: 'halo', name: 'Halo', h: 8, need: { holes: 30 } },
+  ];
+  const FACES = [
+    { id: 'none', name: 'Nothing' }, { id: 'shades', name: 'Sunglasses' }, { id: 'specs', name: 'Glasses' },
+    { id: 'moustache', name: 'Moustache', need: { lv: 2 } }, { id: 'beard', name: 'Big beard', need: { lv: 5 } },
+    { id: 'clown', name: 'Clown nose', need: { wins: 2 } }, { id: 'patch', name: 'Eye patch', need: { lv: 8 } },
+    { id: 'monocle', name: 'Monocle', need: { lv: 11 } }, { id: 'stars', name: 'Star glasses', need: { lv: 13 } },
+  ];
+  const EXTRAS = [
+    { id: 'none', name: 'Nothing' }, { id: 'bowtie', name: 'Bow tie' }, { id: 'scarf', name: 'Scarf', need: { lv: 3 } },
+    { id: 'medal', name: 'Medal', need: { wins: 1 } }, { id: 'bag', name: 'Golf bag', need: { lv: 5 } },
+    { id: 'cape', name: 'Cape', need: { lv: 10 } }, { id: 'jetpack', name: 'Jetpack', need: { wins: 12 } },
+    { id: 'wings', name: 'Wings', need: { lv: 22 } },
+  ];
+  const CATS = [
+    { key: 'suit', name: 'Costume', list: SUITS }, { key: 'color', name: 'Colour', list: COLORS },
+    { key: 'hat', name: 'Hat', list: HATS }, { key: 'face', name: 'Face', list: FACES },
+    { key: 'extra', name: 'Extra', list: EXTRAS }, { key: 'skin', name: 'Skin', list: SKINS },
+  ];
+  const DEFAULT = { suit: 'golfer', color: 'yellow', skin: 's2', hat: 'cap', face: 'none', extra: 'none' };
+  const byId = (list, id) => list.find(x => x.id === id);
+
+  function isUnlocked(item, p) {
+    const n = item && item.need;
+    if (!n) return true;
+    if (!p) return false;
+    if (n.lv && (p.lv | 0) < n.lv) return false;
+    if (n.wins && (p.wins | 0) < n.wins) return false;
+    if (n.holes && (p.holes | 0) < n.holes) return false;
+    return true;
+  }
+  function needText(item) {
+    const n = item && item.need;
+    if (!n) return '';
+    if (n.lv) return `Level ${n.lv}`;
+    if (n.wins) return n.wins === 1 ? 'Win a match' : `Win ${n.wins} matches`;
+    if (n.holes) return `Win ${n.holes} holes`;
+    return '';
+  }
+  // a look with every part known (unknown or missing parts fall back to the default)
+  function clean(L) {
+    const o = {};
+    for (const c of CATS) o[c.key] = L && typeof L[c.key] === 'string' && byId(c.list, L[c.key]) ? L[c.key] : DEFAULT[c.key];
+    return o;
+  }
+  // only the parts this player has unlocked (others revert to the default)
+  function allowed(L, p) {
+    const o = clean(L);
+    for (const c of CATS) if (!isUnlocked(byId(c.list, o[c.key]), p)) o[c.key] = DEFAULT[c.key];
+    return o;
+  }
+  // bots dress up at random, costumes included: a peek at what's waiting to be unlocked
+  function random(rnd) {
+    const r = rnd || Math.random, pick = list => list[Math.floor(r() * list.length)].id;
+    return {
+      suit: r() < 0.45 ? 'golfer' : pick(SUITS), color: pick(COLORS.slice(0, 12)), skin: pick(SKINS),
+      hat: r() < 0.5 ? pick(HATS.slice(1, 5)) : pick(HATS), face: r() < 0.55 ? 'none' : pick(FACES), extra: r() < 0.6 ? 'none' : pick(EXTRAS),
+    };
+  }
+  function unlockedNow(p) { // ids of everything unlocked, for spotting new ones after a match
+    const s = new Set();
+    for (const c of CATS) for (const it of c.list) if (isUnlocked(it, p)) s.add(c.key + ':' + it.id);
+    return s;
+  }
+  function newlyUnlocked(before, after) {
+    const out = [], a = unlockedNow(after), b = unlockedNow(before);
+    for (const c of CATS) for (const it of c.list) if (a.has(c.key + ':' + it.id) && !b.has(c.key + ':' + it.id)) out.push({ cat: c, item: it });
+    return out;
+  }
+
+  // ---------------------------------------------------------------- drawing helpers
+  let c = null, T = 0; // the context being drawn to, and the time (for animation)
+  function rr(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+  const fillRR = (x, y, w, h, r, col) => { c.fillStyle = col; rr(x, y, w, h, r); c.fill(); };
+  const circ = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+  const ell = (x, y, rx, ry, col, rot) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, TAU); c.fill(); };
+  const ln = (x1, y1, x2, y2, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+  const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.fill(); };
+  function shade(hex, f) { // f < 0 darker, f > 0 lighter
+    const n = parseInt(hex.slice(1), 16);
+    let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; } else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
+    return '#' + ((1 << 24) | (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b)).toString(16).slice(1);
+  }
+  function star(x, y, r, col) {
+    c.fillStyle = col; c.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -PI / 2 + (i * PI) / 5, q = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    c.closePath(); c.fill();
+  }
+  function hsl(h, s, l) { // to #rrggbb, so the rainbow shades like any other colour
+    const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+    return '#' + ((1 << 24) | (f(0) << 16) | (f(8) << 8) | f(4)).toString(16).slice(1);
+  }
+  function colorOf(L) {
+    if (L.color === 'rainbow') return hsl((T * 70) % 360, 0.85, 0.58);
+    return (byId(COLORS, L.color) || COLORS[2]).v;
+  }
+  const PANTS = '#2b2d42', SHOES = '#1b1c2a', DARK = '#1b1c2a', HAIR = '#4a2e1f';
+  const legs = (pants, shoes) => {
+    c.lineCap = 'round'; ln(-2.5, -13, -3.5, -2, pants, 3.4); ln(2.5, -13, 3.5, -2, pants, 3.4);
+    ell(-4.5, -1.3, 3.2, 1.7, shoes); ell(5, -1.3, 3.2, 1.7, shoes);
+  };
+  const hairCap = (hx, hy, r) => { c.fillStyle = HAIR; c.beginPath(); c.arc(hx - 0.2, hy - 0.6, r + 0.25, PI * 1.02, PI * 2.02); c.fill(); fillRR(hx - r - 0.1, hy - 2, 2.6, 4.5, 1.2, HAIR); };
+
+  // ---------------------------------------------------------------- costumes
+  // Each draws its body and head with the feet at (0, 0) facing right, and gives anchors for the
+  // other pieces: head {x, y, r} for hats, face (the eye) for face pieces (null = hidden), neck and
+  // chest for front extras, back for back extras, arm (shoulder + sleeve colour) for the swing.
+  const STD = { head: { x: 0.5, y: -34, r: 6.2 }, face: { x: 4, y: -33.4 }, neck: { x: 0.5, y: -27.5 }, chest: { x: 1.2, y: -20.5 }, back: { x: -6.5, y: -21 }, top: -41 };
+  function golferBody(col, skin, L, gold) {
+    legs(gold ? '#d4a017' : PANTS, gold ? '#b8860b' : SHOES);
+    fillRR(-6.5, -28, 13, 17, 5, col);
+    fillRR(1.5, -28, 5, 17, 4, 'rgba(0,0,0,0.16)');
+    poly([-2, -28, 3, -28, 0.5, -24.5], gold ? '#fff3b0' : 'rgba(255,255,255,0.55)'); // collar
+    circ(0.5, -34, 6.2, skin);
+    if (L.hat === 'none' || L.hat === 'visor' || L.hat === 'halo') hairCap(0.5, -34, 6.2);
+    circ(4, -33.4, 0.95, DARK);
+    if (gold) for (let i = 0; i < 3; i++) { const p = (T * 1.3 + i * 0.33) % 1; if (p < 0.35) star(-5 + i * 5.5, -30 + i * 7 - p * 6, 1.6 * Math.sin((p / 0.35) * PI), '#fffbe0'); }
+  }
+  const SUIT_DRAW = {
+    golfer: { ...STD, draw(col, skin, L) { golferBody(col, skin, L, false); }, arm: col => col },
+    gold: { ...STD, draw(col, skin, L) { golferBody('#ffcd3c', skin, L, true); }, arm: () => '#ffcd3c', hatTint: '#ffcd3c' },
+    hotdog: {
+      head: { x: 0.5, y: -47, r: 5 }, face: { x: 4.2, y: -40.4 }, neck: { x: 0.5, y: -33 }, chest: { x: 1.5, y: -27 }, back: { x: -8.5, y: -28 }, top: -52, armAt: { x: 1.5, y: -29 },
+      draw(col, skin) {
+        legs(PANTS, SHOES);
+        fillRR(-5.2, -52, 10.4, 44, 5.2, '#c44536'); // the sausage
+        fillRR(-5.2, -52, 3.4, 44, 2, 'rgba(255,255,255,0.18)');
+        ell(2.4, -40, 3.6, 4.4, skin); circ(4.2, -40.4, 0.9, DARK); // face peeking out
+        fillRR(-8.6, -34, 17.2, 25, 8, '#e9b872'); // the bun
+        fillRR(2.5, -34, 6, 25, 5, 'rgba(0,0,0,0.12)');
+        c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6; c.lineJoin = 'round'; c.beginPath(); // mustard
+        for (let i = 0; i <= 6; i++) c.lineTo(i % 2 ? 2.8 : -1.8, -49 + i * 1.9);
+        c.stroke();
+      },
+      arm: () => '#e9b872',
+    },
+    banana: {
+      head: { x: 1.8, y: -50, r: 4 }, face: { x: 4.4, y: -33.2 }, neck: { x: 1.5, y: -26 }, chest: { x: 2, y: -20 }, back: { x: -7.5, y: -22 }, top: -56,
+      draw(col, skin) {
+        legs('#f2c94c', '#6b4f2a');
+        c.fillStyle = '#ffe066'; c.beginPath();
+        c.moveTo(-6, -10); c.bezierCurveTo(-11, -28, -7, -46, 2.5, -54);
+        c.lineTo(4.5, -53); c.bezierCurveTo(1, -46, 7, -30, 7, -10); c.closePath(); c.fill();
+        c.strokeStyle = '#d9a900'; c.lineWidth = 1.1; c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-5, -16); c.bezierCurveTo(-8, -30, -5, -42, 0, -48); c.stroke();
+        fillRR(2, -57, 2.8, 4.5, 1.2, '#6b4f2a'); // stem
+        ell(2.6, -32.6, 3.8, 4.6, skin); circ(4.4, -33.2, 0.9, DARK);
+      },
+      arm: () => '#ffe066',
+    },
+    chicken: {
+      head: { x: 1.5, y: -35.5, r: 5.6 }, face: { x: 3.9, y: -36.3 }, neck: { x: 1, y: -29.5 }, chest: { x: 2.2, y: -22 }, back: { x: -8, y: -22 }, top: -44, armAt: { x: 0.5, y: -23 },
+      draw(col, skin, L) {
+        c.lineCap = 'round';
+        ln(-2, -10, -2.5, -2, '#f4a261', 1.6); ln(2.5, -10, 3, -2, '#f4a261', 1.6);
+        for (const fx of [-2.5, 3]) { ln(fx, -1.5, fx + 3, -0.8, '#f4a261', 1.2); ln(fx, -1.5, fx - 2, -0.8, '#f4a261', 1.2); }
+        poly([-8, -24, -13, -31, -11, -22, -14, -24, -9, -17], '#ffffff'); // tail feathers
+        ell(0, -20, 8, 11, '#fffaf0'); ell(3, -18, 4, 7, 'rgba(0,0,0,0.05)');
+        circ(1.5, -35.5, 5.6, '#fffaf0');
+        if (L.hat === 'none') { circ(-0.5, -41.3, 2, '#e63946'); circ(2, -42.3, 2.2, '#e63946'); circ(4.4, -41, 1.8, '#e63946'); } // comb
+        poly([6.2, -36.5, 10.2, -34.8, 6.2, -33.4], '#f4a261'); // beak
+        ell(6.4, -31.6, 1.2, 1.9, '#e63946'); // wattle
+        circ(3.9, -36.3, 0.9, DARK);
+      },
+      arm: () => '#fffaf0', hand: '#fffaf0',
+    },
+    dino: {
+      head: { x: 0.5, y: -36, r: 7.6 }, face: { x: 4.5, y: -33.8 }, neck: { x: 0.5, y: -28 }, chest: { x: 1.5, y: -20.5 }, back: { x: -7.5, y: -22 }, top: -46,
+      drawBack(col) {
+        c.fillStyle = col; c.beginPath(); c.moveTo(-5, -20); c.quadraticCurveTo(-16, -16, -22, -5); c.quadraticCurveTo(-14, -9, -4, -11); c.closePath(); c.fill();
+        for (let i = 0; i < 3; i++) poly([-9 - i * 4.2, -16 + i * 3.5, -11 - i * 4.2, -20 + i * 3.5, -12.5 - i * 4.2, -14.5 + i * 3.6], shade(col, -0.25));
+      },
+      draw(col, skin) {
+        legs(col, shade(col, -0.3));
+        for (const fx of [-4.5, 5]) for (let k = 0; k < 3; k++) circ(fx + 1.5 + k * 1.3, -0.8, 0.55, '#ffffff'); // claws
+        fillRR(-7, -29, 14, 19, 6, col);
+        ell(2.4, -19, 3.8, 7, shade(col, 0.45)); // belly
+        circ(0.5, -36, 7.6, col);
+        for (let i = 0; i < 4; i++) poly([-6.5 + i * 2.2, -38.5 - i * 1.6, -5 + i * 2.6, -45.5 + i * 0.4, -2.5 + i * 2.4, -40.5 - i * 1.4], shade(col, -0.25)); // spikes
+        ell(3, -33.4, 4.4, 4.7, skin);
+        circ(4.5, -33.8, 0.95, DARK);
+        fillRR(-0.5, -42.5, 11, 6.2, 3, col); // snout over the face
+        circ(8.5, -40.6, 0.6, shade(col, -0.45));
+        for (let i = 0; i < 4; i++) poly([1 + i * 2.4, -36.4, 2.2 + i * 2.4, -34.4, 3.4 + i * 2.4, -36.4], '#ffffff'); // teeth
+      },
+      arm: col => col,
+    },
+    astro: {
+      head: { x: 0.5, y: -35, r: 7.8 }, face: null, neck: { x: 0.5, y: -27.5 }, chest: { x: 1.2, y: -20.5 }, back: { x: -11, y: -22 }, top: -43,
+      drawBack() { fillRR(-11.5, -31, 6.5, 17, 2, '#c9ced6'); fillRR(-11.5, -31, 2.2, 17, 1, 'rgba(0,0,0,0.12)'); },
+      draw(col) {
+        c.lineCap = 'round'; ln(-2.5, -13, -3.5, -3, '#eef0f3', 4.4); ln(2.5, -13, 3.5, -3, '#eef0f3', 4.4);
+        ell(-4.5, -1.6, 3.6, 2, '#8d94a3'); ell(5, -1.6, 3.6, 2, '#8d94a3');
+        fillRR(-7, -29, 14, 19, 5, '#eef0f3');
+        fillRR(-1, -25, 7, 7, 1.5, '#c9ced6'); circ(1, -21.5, 1, col); circ(4, -21.5, 1, '#e63946');
+        circ(0.5, -35, 7.8, '#eef0f3');
+        c.save(); ell(2.6, -35, 5.4, 4.8, '#1d3557');
+        c.globalAlpha = 0.55; ell(3.8, -34, 3.4, 2.6, col); c.restore();
+        c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1; c.beginPath(); c.arc(2.2, -35.6, 3.6, PI * 1.15, PI * 1.6); c.stroke();
+      },
+      arm: () => '#eef0f3', hand: '#c9ced6',
+    },
+    shark: {
+      head: { x: 0.5, y: -37, r: 7.6 }, face: { x: 4.8, y: -34.4 }, neck: { x: 0.5, y: -28 }, chest: { x: 1.5, y: -20.5 }, back: { x: -7.5, y: -22 }, top: -52,
+      drawBack() { poly([-6, -16, -15, -26, -13, -15, -16, -6, -6, -12], '#7d8ba1'); },
+      draw(col, skin) {
+        legs('#7d8ba1', '#4a5568');
+        fillRR(-7, -29, 14, 19, 6, '#8d99ae');
+        ell(2.4, -19, 3.6, 7, '#f1f3f5');
+        poly([-4.5, -42, -1.5, -52, 3, -42.5], '#7d8ba1'); // dorsal fin
+        circ(0.5, -37, 7.6, '#8d99ae');
+        for (let i = 0; i < 3; i++) ln(-3.5 + i * 1.6, -38 + i * 0.3, -3 + i * 1.6, -33.5, '#6b7890', 0.7); // gills
+        ell(3.4, -34, 4, 4.5, skin);
+        circ(4.8, -34.4, 0.95, DARK);
+        for (let i = 0; i < 4; i++) { poly([0.4 + i * 2.1, -38.6, 1.4 + i * 2.1, -36.6, 2.4 + i * 2.1, -38.6], '#ffffff'); poly([0.6 + i * 2, -29.4, 1.6 + i * 2, -31.3, 2.6 + i * 2, -29.4], '#ffffff'); }
+        circ(6.4, -40.2, 0.8, DARK); // the shark's own eye
+      },
+      arm: () => '#8d99ae', hand: '#8d99ae',
+    },
+    robot: {
+      head: { x: 0.8, y: -38, r: 5.8 }, face: { x: 3.6, y: -38 }, neck: { x: 0.8, y: -30.5 }, chest: { x: 1.5, y: -22 }, back: { x: -8, y: -22 }, top: -50,
+      draw(col) {
+        c.lineCap = 'butt'; ln(-2.5, -13, -3, -3, '#a5adba', 3.6); ln(2.5, -13, 3, -3, '#a5adba', 3.6);
+        ln(-2.7, -8, -2.9, -7, '#7c8594', 3.8); ln(2.7, -8, 2.9, -7, '#7c8594', 3.8);
+        fillRR(-6, -3, 5, 3, 0.8, '#4a5162'); fillRR(1, -3, 5.5, 3, 0.8, '#4a5162');
+        fillRR(-7.5, -30.5, 15, 19, 2.5, '#b8c0cc'); fillRR(3, -30.5, 4.5, 19, 2, 'rgba(0,0,0,0.12)');
+        fillRR(-3.5, -27, 7, 6, 1.2, '#4a5162'); circ(0, -24, 1.6, col);
+        for (const [x, y] of [[-6, -29], [5.5, -29], [-6, -13.5], [5.5, -13.5]]) circ(x, y, 0.6, '#7c8594');
+        fillRR(-1.2, -32, 4, 2.2, 0.6, '#7c8594'); // neck
+        fillRR(-5, -44, 11.6, 12, 2.5, '#c9d0da');
+        ln(0.8, -44, 0.8, -48, '#7c8594', 0.9); circ(0.8, -48.6, 1.4, col);
+        fillRR(0, -41.4, 5.8, 6.4, 1.3, '#283044');
+        fillRR(2.4, -39.2, 2.4, 1.6, 0.6, col); // glowing eye
+        fillRR(1.2, -36.8, 3.6, 0.9, 0.4, shade(col, 0.3)); // mouth
+      },
+      arm: () => '#a5adba', hand: '#7c8594',
+    },
+    ghost: {
+      head: { x: 0.5, y: -33, r: 8 }, face: { x: 3.6, y: -33.4 }, neck: { x: 0.5, y: -25.5 }, chest: { x: 1.5, y: -19 }, back: { x: -8, y: -21 }, top: -44,
+      bob: () => -3 + Math.sin(T * 3) * 1.3,
+      draw() {
+        c.fillStyle = '#f8f9ff'; c.beginPath();
+        c.arc(0.5, -33, 8, PI, 0);
+        c.lineTo(8.5, -6);
+        for (let i = 0; i < 4; i++) { const x0 = 8.5 - i * 4.25; c.quadraticCurveTo(x0 - 1.1, -2 + Math.sin(T * 6 + i) * 0.8, x0 - 2.1, -5.5); c.quadraticCurveTo(x0 - 3.2, -9, x0 - 4.25, -6); }
+        c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(80,90,140,0.25)'; c.lineWidth = 1; c.stroke();
+        ell(2.3, -33.4, 1.2, 1.9, DARK); ell(5.2, -33.4, 1.1, 1.8, DARK); ell(4.2, -28.4, 1.2, 1.7, DARK);
+      },
+      arm: () => '#f8f9ff', hand: '#f8f9ff',
+    },
+    pizza: {
+      head: { x: 0.5, y: -51, r: 3.6 }, face: { x: 3.4, y: -37.6 }, neck: { x: 0.5, y: -31 }, chest: { x: 1.2, y: -24.5 }, back: { x: -8.5, y: -31 }, top: -55, armAt: { x: 3, y: -31 },
+      draw(col, skin) {
+        legs(PANTS, SHOES);
+        poly([-8.6, -44, 9.6, -44, 0.8, -11], '#ffcf56'); // cheese
+        for (const [x, y, r] of [[-3, -39, 0.9], [4.5, -36, 0.8], [-1.2, -30, 1.1]]) { circ(x, y + r + 1, r * 0.8, '#ffcf56'); } // drips
+        fillRR(-9.6, -48.5, 20.2, 6, 3, '#c47a3a'); fillRR(-9.6, -48.5, 20.2, 2.2, 1.1, '#de9b57'); // crust
+        for (const [x, y] of [[-4.2, -40], [4.6, -40.6], [-1.6, -31], [2.4, -24.6], [6.2, -33.5]]) circ(x, y, 1.9, '#d62828');
+        for (const [x, y] of [[0.5, -27], [-4.5, -35], [5, -29.5]]) fillRR(x, y, 2.2, 0.9, 0.4, '#3a8f3a');
+        ell(1.9, -37, 3.6, 4.2, skin); circ(3.4, -37.6, 0.9, DARK);
+      },
+      arm: () => '#ffcf56', hand: null,
+    },
+    wizard: {
+      head: { x: 0.5, y: -34, r: 6 }, face: { x: 4, y: -33.6 }, neck: { x: 0.5, y: -26 }, chest: { x: 1.5, y: -19 }, back: { x: -7.5, y: -21 }, top: -60, noHat: true,
+      draw(col, skin) {
+        ell(-4.5, -1.2, 3, 1.5, SHOES); ell(5.5, -1.2, 3, 1.5, SHOES);
+        poly([-6.5, -29, 7, -29, 10, -2.5, -9, -2.5], col);
+        poly([1.5, -29, 7, -29, 10, -2.5, 3, -2.5], 'rgba(0,0,0,0.14)');
+        for (const [x, y] of [[-3.5, -18], [3, -9], [-5, -7], [5.5, -21]]) star(x, y, 1.6, '#ffe066');
+        circ(0.5, -34, 6, skin);
+        c.fillStyle = '#f1f3f5'; c.beginPath(); c.moveTo(-2.5, -32); c.quadraticCurveTo(5.5, -33, 6.4, -31); // beard
+        c.quadraticCurveTo(6, -22, 2.5, -15); c.quadraticCurveTo(0, -21, -2.5, -32); c.fill();
+        circ(4, -34.2, 0.95, DARK);
+        fillRR(-7, -40.5, 15, 2.6, 1.3, shade(col, -0.2)); // hat brim
+        poly([-4.8, -40, 5.8, -40, -3, -60], shade(col, -0.2));
+        star(0, -47.5, 1.5, '#ffe066'); star(-2, -53, 1.1, '#ffe066');
+      },
+      arm: col => col,
+    },
+  };
+
+  // ---------------------------------------------------------------- hats (drawn on the head anchor)
+  function drawHat(id, hd, col) {
+    const { x, y, r } = hd;
+    switch (id) {
+      case 'cap': c.fillStyle = col; c.beginPath(); c.arc(x, y - 1.2, r + 0.3, PI, 0); c.fill(); fillRR(x + 2.5, y - 2.4, 8, 2.6, 1.3, col); break;
+      case 'visor': fillRR(x - r - 0.2, y - 3.2, 2 * r + 0.4, 2.2, 1, col); fillRR(x + 2.5, y - 2.8, 8, 2.4, 1.2, col); break;
+      case 'beanie':
+        c.fillStyle = col; c.beginPath(); c.ellipse(x, y - 2.6, r + 0.6, r + 2.2, 0, PI, 0); c.fill();
+        fillRR(x - r - 0.8, y - 3.6, 2 * r + 1.6, 2.8, 1.2, shade(col, -0.2));
+        circ(x - 0.3, y - r - 5, 2.3, '#ffffff'); break;
+      case 'bucket':
+        c.fillStyle = col; c.beginPath(); c.arc(x, y - 2.4, r - 0.2, PI, 0); c.fill();
+        poly([x - r - 3, y - 1, x + r + 3, y - 1, x + r + 0.4, y - 3.2, x - r - 0.4, y - 3.2], shade(col, -0.15)); break;
+      case 'cowboy': {
+        const b = '#8b5a2b';
+        c.fillStyle = b; c.beginPath(); c.moveTo(x - r - 6, y - 4.2); c.quadraticCurveTo(x, y + 0.2, x + r + 6, y - 4.2); c.quadraticCurveTo(x, y - 1.6, x - r - 6, y - 4.2); c.fill();
+        fillRR(x - r + 1, y - r - 6, 2 * r - 2, r + 3.8, 3, b);
+        poly([x - 2, y - r - 6, x + 2, y - r - 6, x, y - r - 4.4], shade(b, -0.2)); // dent
+        fillRR(x - r + 1, y - 4.6, 2 * r - 2, 1.6, 0.6, '#3d2a1a'); break;
+      }
+      case 'tophat':
+        fillRR(x - r - 2.5, y - 3.6, 2 * r + 5, 2, 1, '#1b1c2a');
+        fillRR(x - r + 0.8, y - 3.6 - 13, 2 * r - 1.6, 13.4, 1.2, '#1b1c2a');
+        fillRR(x - r + 0.8, y - 6.6, 2 * r - 1.6, 2.2, 0.4, col); break;
+      case 'party': {
+        const tipx = x + 1.5, tipy = y - r - 11;
+        c.save(); c.beginPath(); c.moveTo(x - r + 0.6, y - 2.6); c.lineTo(x + r - 0.6, y - 2.6); c.lineTo(tipx, tipy); c.closePath(); c.clip();
+        c.fillStyle = col; c.fillRect(x - r - 2, tipy - 2, 2 * r + 4, r + 14);
+        for (let i = 0; i < 4; i++) { c.fillStyle = '#ffffff'; c.save(); c.translate(x, y - 4 - i * 4); c.rotate(-0.35); c.fillRect(-r - 2, -0.9, 2 * r + 4, 1.6); c.restore(); }
+        c.restore();
+        circ(tipx, tipy, 1.8, '#ffd23f'); break;
+      }
+      case 'propeller': {
+        c.fillStyle = col; c.beginPath(); c.arc(x, y - 1.2, r + 0.3, PI, 0); c.fill(); fillRR(x + 2.5, y - 2.4, 7, 2.4, 1.2, col);
+        ln(x, y - r - 1, x, y - r - 3, DARK, 0.9);
+        const a = T * 22, w = Math.abs(Math.cos(a)) * 6 + 0.6;
+        ell(x - w / 2, y - r - 3.4, w / 2, 1, (Math.cos(a) > 0) ? '#e63946' : '#3a6fd8'); ell(x + w / 2, y - r - 3.4, w / 2, 1, (Math.cos(a) > 0) ? '#3a6fd8' : '#e63946');
+        circ(x, y - r - 3.4, 0.9, '#ffd23f'); break;
+      }
+      case 'chef':
+        fillRR(x - r + 0.2, y - 5.2, 2 * r - 0.4, 4, 1, '#ffffff');
+        circ(x - 3, y - 8.4, 3.6, '#ffffff'); circ(x + 1.4, y - 10, 4.2, '#ffffff'); circ(x + 4.6, y - 7.6, 3.1, '#ffffff');
+        c.strokeStyle = 'rgba(0,0,0,0.1)'; c.lineWidth = 0.6; ln(x - r + 0.6, y - 5, x + r - 0.6, y - 5, 'rgba(0,0,0,0.12)', 0.6); break;
+      case 'viking':
+        c.fillStyle = '#cfd8e0'; c.beginPath(); c.moveTo(x - r - 3, y - 3.5); c.quadraticCurveTo(x - r - 6, y - 9, x - r - 4.5, y - 13); c.quadraticCurveTo(x - r - 3, y - 8.5, x - r + 1, y - 5); c.fill();
+        c.beginPath(); c.moveTo(x + r + 3, y - 3.5); c.quadraticCurveTo(x + r + 6, y - 9, x + r + 4.5, y - 13); c.quadraticCurveTo(x + r + 3, y - 8.5, x + r - 1, y - 5); c.fill();
+        c.fillStyle = '#9aa3ad'; c.beginPath(); c.arc(x, y - 1.6, r + 0.8, PI, 0); c.fill();
+        fillRR(x - r - 1, y - 3.2, 2 * r + 2, 2.2, 0.8, '#7c8594'); ln(x, y - r - 2.4, x, y - 3, '#7c8594', 1.2); break;
+      case 'pirate':
+        c.fillStyle = '#1b1c2a'; c.beginPath(); c.moveTo(x - r - 4, y - 3); c.quadraticCurveTo(x, y - r - 9, x + r + 4, y - 3); c.quadraticCurveTo(x, y - 5.5, x - r - 4, y - 3); c.fill();
+        circ(x + 0.5, y - r - 1.2, 1.5, '#ffffff'); ln(x - 1.2, y - r + 0.6, x + 2.2, y - r - 2.8, '#ffffff', 0.6); ln(x + 2.2, y - r + 0.6, x - 1.2, y - r - 2.8, '#ffffff', 0.6); break;
+      case 'crown':
+        poly([x - r, y - 3, x - r, y - 9.5, x - r / 2, y - 6, x, y - 10.5, x + r / 2, y - 6, x + r, y - 9.5, x + r, y - 3], '#ffcd3c');
+        fillRR(x - r, y - 4.4, 2 * r, 1.8, 0.4, '#e0a800'); circ(x, y - 5.8, 1, '#e63946'); circ(x - r / 2 - 0.2, y - 5.2, 0.8, '#3a6fd8'); circ(x + r / 2 + 0.2, y - 5.2, 0.8, '#2e9e5b'); break;
+      case 'halo': {
+        const hy = y - r - 5 + Math.sin(T * 2.5) * 0.6;
+        c.strokeStyle = 'rgba(255,215,0,0.35)'; c.lineWidth = 3; c.beginPath(); c.ellipse(x, hy, 5.6, 1.6, 0, 0, TAU); c.stroke();
+        c.strokeStyle = '#ffd700'; c.lineWidth = 1.3; c.beginPath(); c.ellipse(x, hy, 5.6, 1.6, 0, 0, TAU); c.stroke(); break;
+      }
+    }
+  }
+  // ---------------------------------------------------------------- face pieces (on the eye)
+  function drawFace(id, f, hd, col) {
+    const { x, y } = f;
+    switch (id) {
+      case 'shades': fillRR(x - 2.8, y - 1.7, 6, 3.3, 1.5, '#111318'); ln(x - 2.8, y - 0.8, x - 7, y - 1.4, '#111318', 0.9); fillRR(x - 1.6, y - 1.1, 1.6, 0.8, 0.4, 'rgba(255,255,255,0.6)'); break;
+      case 'specs': c.strokeStyle = '#3d2a1a'; c.lineWidth = 0.8; c.beginPath(); c.arc(x + 0.3, y, 2.3, 0, TAU); c.stroke(); ln(x - 2, y - 0.4, x - 6.5, y - 1.2, '#3d2a1a', 0.8); break;
+      case 'moustache': c.fillStyle = '#5b3a29'; c.beginPath(); c.ellipse(x + 1.6, y + 3.4, 2.4, 1.1, -0.15, 0, TAU); c.fill(); c.beginPath(); c.ellipse(x + 3.6, y + 3.2, 1.4, 0.9, 0.5, 0, TAU); c.fill(); break;
+      case 'beard': c.fillStyle = '#5b3a29'; c.beginPath(); c.arc(hd.x + 0.4, hd.y + 0.6, hd.r + 0.8, 0.02 * PI, 0.98 * PI); c.quadraticCurveTo(hd.x + 1, hd.y + hd.r + 6, hd.x + hd.r + 1, hd.y + 1); c.fill(); circ(x - 0.2, y + 0.1, 1, '#1b1c2a'); break;
+      case 'clown': circ(x + 2.8, y + 1.6, 1.9, '#e63946'); circ(x + 2.3, y + 1, 0.6, 'rgba(255,255,255,0.75)'); break;
+      case 'patch': ln(x - 6.5, y - 3.5, x + 1.5, y - 1.5, '#111318', 0.7); ell(x + 0.2, y + 0.2, 1.9, 2.1, '#111318'); break;
+      case 'monocle': c.strokeStyle = '#d4a017'; c.lineWidth = 0.75; c.beginPath(); c.arc(x + 0.2, y, 2, 0, TAU); c.stroke(); c.setLineDash([0.8, 0.8]); ln(x + 0.2, y + 2, x - 1.5, y + 9, '#d4a017', 0.5); c.setLineDash([]); break;
+      case 'stars': star(x + 0.3, y, 3, col === '#ff6fae' ? '#ffd23f' : '#ff6fae'); circ(x + 0.3, y, 1.1, 'rgba(0,0,0,0.35)'); ln(x - 2.4, y - 0.6, x - 6.5, y - 1.2, '#ff6fae', 0.8); break;
+    }
+  }
+  // ---------------------------------------------------------------- extras
+  function drawExtraBack(id, s, col) {
+    const { x, y } = s.back;
+    switch (id) {
+      case 'cape': {
+        const wv = Math.sin(T * 3) * 1.5;
+        c.fillStyle = shade(col === '#e63946' ? '#3a6fd8' : '#e63946', -0.1); c.beginPath();
+        c.moveTo(x + 6, s.neck.y + 1); c.quadraticCurveTo(x - 6 + wv, y + 6, x - 7 + wv, y + 18); c.lineTo(x + 2, y + 17); c.quadraticCurveTo(x + 3, y + 6, x + 7.5, s.neck.y + 1.5); c.closePath(); c.fill(); break;
+      }
+      case 'bag':
+        c.save(); c.translate(x - 1, y + 2); c.rotate(-0.35);
+        ln(-1, -9, -1.5, -14, '#c0c6d0', 0.9); ln(1, -9, 1.8, -14.5, '#c0c6d0', 0.9); fillRR(-2.8, -15.4, 2.8, 1.6, 0.6, '#8d94a3'); fillRR(1, -16, 2.8, 1.6, 0.6, '#8d94a3');
+        fillRR(-3.5, -10, 7, 18, 3, '#8b5a2b'); fillRR(-3.5, -4, 7, 2, 0.6, '#5d3a1a'); c.restore(); break;
+      case 'jetpack': {
+        fillRR(x - 4.5, y - 7, 4, 14, 2, '#9aa3ad'); fillRR(x - 1, y - 7, 4, 14, 2, '#b8c0cc');
+        const fl = 3 + Math.sin(T * 40) * 1.4;
+        poly([x - 4, y + 7, x - 1, y + 7, x - 2.5, y + 7 + fl * 1.6], '#f77f00'); poly([x - 0.5, y + 7, x + 2.5, y + 7, x + 1, y + 7 + fl * 1.6], '#f77f00');
+        poly([x - 3.4, y + 7, x - 1.6, y + 7, x - 2.5, y + 7 + fl], '#ffd23f'); poly([x + 0.1, y + 7, x + 1.9, y + 7, x + 1, y + 7 + fl], '#ffd23f'); break;
+      }
+      case 'wings': {
+        const fl = Math.sin(T * 4) * 0.18;
+        for (const [dx, a] of [[2, 0.35], [0, 0]]) {
+          c.save(); c.translate(x + 2 + dx, y - 4); c.rotate(-0.6 + fl + a * 0.5);
+          ell(-6, 0, 8, 3.6, a ? '#e9ecf5' : '#ffffff'); ell(-9, 3, 5.5, 2.4, a ? '#dde2ee' : '#f4f6fb');
+          c.restore();
+        }
+        break;
+      }
+    }
+  }
+  function drawExtraFront(id, s, col) {
+    const n = s.neck, ch = s.chest;
+    switch (id) {
+      case 'bowtie': {
+        const b = col === '#e63946' ? '#2b2d42' : '#e63946';
+        poly([n.x - 3.4, n.y - 1.6, n.x, n.y, n.x - 3.4, n.y + 1.6], b); poly([n.x + 3.4, n.y - 1.6, n.x, n.y, n.x + 3.4, n.y + 1.6], b); circ(n.x, n.y, 0.9, shade(b, -0.25)); break;
+      }
+      case 'scarf': {
+        const sc = col === '#3a6fd8' ? '#e63946' : '#3a6fd8', wv = Math.sin(T * 5) * 1.2;
+        fillRR(n.x - 5.5, n.y - 1.6, 11, 3.4, 1.6, sc);
+        c.fillStyle = sc; c.beginPath(); c.moveTo(n.x - 4, n.y); c.quadraticCurveTo(n.x - 9, n.y + 1 + wv, n.x - 13, n.y + 3 + wv); c.lineTo(n.x - 12, n.y + 6 + wv); c.quadraticCurveTo(n.x - 8, n.y + 3, n.x - 3, n.y + 1.6); c.fill();
+        for (let i = 0; i < 3; i++) fillRR(n.x - 4 + i * 3.4, n.y - 1.6, 1.2, 3.4, 0.4, '#ffffff'); break;
+      }
+      case 'medal':
+        ln(n.x - 2.5, n.y - 0.5, ch.x, ch.y - 1.5, '#3a6fd8', 1.2); ln(n.x + 2.5, n.y - 0.5, ch.x, ch.y - 1.5, '#e63946', 1.2);
+        circ(ch.x, ch.y, 2.4, '#ffcd3c'); circ(ch.x, ch.y, 1.4, '#e0a800'); star(ch.x, ch.y, 1, '#fff3b0'); break;
+    }
+  }
+
+  // ---------------------------------------------------------------- a whole golfer
+  // ctx is set up with the feet at (0, 0), facing right, 1 unit = 1 world pixel before scaling.
+  function draw(ctx, look, club, time) {
+    c = ctx; T = time || 0;
+    const L = look || DEFAULT, s = SUIT_DRAW[L.suit] || SUIT_DRAW.golfer;
+    const col = colorOf(L), skin = (byId(SKINS, L.skin) || SKINS[1]).v;
+    c.save();
+    if (s.bob) c.translate(0, s.bob());
+    drawExtraBack(L.extra, s, col);
+    if (s.drawBack) s.drawBack(col);
+    s.draw(col, skin, L);
+    drawExtraFront(L.extra, s, col);
+    if (s.face) drawFace(L.face, s.face, s.head, col);
+    if (!s.noHat) drawHat(L.hat, s.head, s.hatTint || shade(col, -0.22));
+    const ar = s.armAt || { x: 0.5, y: -24 };
+    c.translate(ar.x, ar.y); c.rotate(club || 0);
+    c.lineCap = 'round';
+    ln(0, 0, 5.5, 8.5, s.arm(col), 3.2);
+    if (s.hand !== null) circ(5.7, 8.8, 1.6, s.hand || skin);
+    ln(5.5, 8.5, 12, 21, '#e8eaf0', 1.7);
+    fillRR(10, 20, 6.5, 3.4, 1.3, '#8d94a3');
+    c.restore();
+    c = null;
+  }
+  // highest point of a look (negative y), so name tags and bubbles sit above hats
+  function top(look) {
+    const L = look || DEFAULT, s = SUIT_DRAW[L.suit] || SUIT_DRAW.golfer, h = byId(HATS, L.hat);
+    return s.noHat ? s.top : Math.min(s.top, s.head.y - s.head.r - (h ? h.h : 0));
+  }
+  function headOf(look) { const s = SUIT_DRAW[(look || DEFAULT).suit] || SUIT_DRAW.golfer; return s.head; }
+
+  root.BolfLook = { COLORS, SKINS, SUITS, HATS, FACES, EXTRAS, CATS, DEFAULT, byId, isUnlocked, needText, clean, allowed, random, newlyUnlocked, draw, top, headOf, colorOf: L => { T = 0; return colorOf(clean(L)); } };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
 /* Bolf Glitz — client: match flow, transport seam, input (pan / aim), camera, rendering, HUD, audio, menus.
  * Game rules live in sim.js; this file only sends commands and draws state. */
 (function () {
@@ -1809,7 +2330,6 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   const BAND_ORDER = ['side', 'rock', 'grass', 'ice', 'green', 'spring', 'sand', 'sticky'];
   const ME_COLOR = '#ffd23f';
   const BOT_COLORS = ['#ff5d73', '#4cc9f0', '#b388ff'];
-  const CAPS = ['#134e35', '#ffffff', '#2b2d42', '#ff8c42'];
   const BOT_NAMES = ['Bogey', 'Birdie', 'Divot', 'Chip', 'Wedge', 'Sandy', 'Eagle', 'Mulligan', 'Putter', 'Fore', 'Dimple', 'Shank'];
   const POWER_COLOR = { sniper: '#ff5d73', power: '#ff9f43', speed: '#ffd23f', sticky: '#7ed957', grenade: '#5d5f70', heavy: '#a3abbc', ghost: '#d6ecff', antigrav: '#c3a6ff' };
   const ICONS = {
@@ -1859,7 +2379,10 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   const KEY = 'teerush.v2';
   const BASE_STATS = { speed: 1, power: 1, accuracy: 1, cooldown: 1 };
   const TUNE_V = 2; // v2: the green got much slower; older green settings are dropped for the new default
-  const Save = { trophies: 0, matches: 0, wins: 0, holes: 0, holeWins: 0, xp: 0, level: 1, pts: 0, stats: Object.assign({}, BASE_STATS), sound: true, tips: 0, tune: {}, tunev: TUNE_V, t: 0, name: '' };
+  const Save = { trophies: 0, matches: 0, wins: 0, holes: 0, holeWins: 0, xp: 0, level: 1, pts: 0, stats: Object.assign({}, BASE_STATS), sound: true, tips: 0, tune: {}, tunev: TUNE_V, t: 0, name: '', look: Object.assign({}, BolfLook.DEFAULT), seen: 0 };
+  // progress the locker's unlocks go by: level, matches won, holes won
+  const prog = () => ({ lv: Save.level, wins: Save.wins, holes: Save.holeWins });
+  const myLook = () => BolfLook.allowed(Save.look, prog());
 
   // Website settings. Everyone plays with the "tune" in config.js; only the admin can change the
   // settings, after entering the admin password (checked against adminHash, a SHA-256 hash).
@@ -1883,6 +2406,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     if ((d.tunev | 0) < 2) { delete Save.tune.green; delete Save.tune.skip; }
     Save.tunev = TUNE_V;
     Save.level = clamp(Save.level | 0 || 1, 1, LEVEL_MAX);
+    Save.look = BolfLook.clean(Save.look);
     return true;
   }
   function loadSave() {
@@ -2052,7 +2576,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   function layout() { const portrait = H >= W * 0.9; return { top: 92, bot: portrait ? 150 : 40, portrait }; }
 
   // ------------------------------------------------------------ screens
-  const SCREENS = ['menu', 'hello', 'golfer', 'collect', 'pick', 'tune', 'online', 'holeRes', 'results', 'pause'];
+  const SCREENS = ['menu', 'hello', 'golfer', 'look', 'collect', 'pick', 'tune', 'online', 'holeRes', 'results', 'pause'];
   function showScreen(id) {
     for (const s of SCREENS) $(s).hidden = s !== id;
     G.overlay = id;
@@ -2065,6 +2589,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     G.mode = mode;
     G.world = new S.World(course, roster, opts);
     G.session = new HostSession(G.world, new LocalTransport());
+    G.looks = roster.map(r => (r.look ? BolfLook.clean(r.look) : BolfLook.random()));
     if (Online.role === 'host' && mode === 'match') {
       G.session.pre = hostInbox;
       G.session.onApplied = c => { if (Online.room) Online.room.send('act', { h: Online.hid, t: G.world.tick, c }); };
@@ -2090,17 +2615,18 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     const climb = clamp(Save.trophies / 1800, 0, 1);
     const names = shuffle(BOT_NAMES.slice());
     const avg = STAT_KEYS.reduce((s, k) => s + Save.stats[k], 0) / 4;
-    const roster = [{ name: 'You', color: ME_COLOR, stats: Object.assign({}, Save.stats) }];
+    const roster = [{ name: 'You', color: ME_COLOR, stats: Object.assign({}, Save.stats), look: myLook() }];
     for (let j = 0; j < 3; j++) {
       const st = {};
       // power and speed match yours exactly, so nobody out-hits you on stats; the rest vary a little
       for (const k of STAT_KEYS) st[k] = k === 'power' || k === 'speed' ? Save.stats[k] : clamp(Math.round(avg + rnd(-1, 1) + climb * 2), 1, STAT_MAX);
-      roster.push({ name: names[j], color: BOT_COLORS[j], bot: true, off: (j - 1) * 0.06 + rnd(-0.02, 0.02), stats: st });
+      roster.push({ name: names[j], color: BOT_COLORS[j], bot: true, off: (j - 1) * 0.06 + rnd(-0.02, 0.02), stats: st, look: BolfLook.random() });
     }
     return roster;
   }
   function startMatch() {
     G.roster = makeRoster();
+    G.progStart = prog();
     const powers = shuffle(unlocked()).slice(0, 3); // three per match, dealt from your collection
     G.match = new S.Match(G.roster, { seed: (Math.random() * 4294967296) >>> 0, target: CFG.TARGET, powers });
     startHole();
@@ -2115,7 +2641,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   function startPractice(level) {
     G.practiceLevel = level;
     G.match = null;
-    const roster = [{ name: 'You', color: ME_COLOR, stats: Object.assign({}, Save.stats) }];
+    const roster = [{ name: 'You', color: ME_COLOR, stats: Object.assign({}, Save.stats), look: myLook() }];
     const L = LEVELS[level];
     startWorld(S.buildCourse({ level, mirror: false, theme: L.theme, seed: (Math.random() * 1e9) >>> 0 }), roster, { practice: true, powers: shuffle(unlocked()).slice(0, 3) }, 'practice');
     G.me = 0;
@@ -2224,6 +2750,10 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     $('rPts').hidden = !Save.pts; $('rPts').textContent = Save.pts;
     $('bAgain').disabled = Online.role === 'guest';
     $('bAgain').textContent = Online.role === 'guest' ? 'Waiting for the host…' : 'Play again';
+    const gained = G.progStart ? BolfLook.newlyUnlocked(G.progStart, prog()) : [];
+    $('rUnlock').hidden = !gained.length;
+    if (gained.length) $('rUnlock').textContent = `New in your locker: ${gained.map(f => f.item.name).join(', ')}!`;
+    G.progStart = prog();
     showScreen('results');
     if (place === 1) Sound.win(); else Sound.lose();
   }
@@ -2287,7 +2817,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   // shot starts the moment they let go and reaches the host in time to start on the same tick there.
   // Each snapshot is replayed forward with the shots that came after it, and small corrections are
   // eased in on screen instead of jumping.
-  const BUILD = '0579d37e4d';
+  const BUILD = '8960566e23';
   const SEAT_COLORS = ['#ffd23f', '#ff5d73', '#4cc9f0', '#b388ff'];
   const SNAP_EVERY = 1, SYNC_EVERY = 4, BOT_AFTER = 6; // the physics is bit-for-bit deterministic (only + − × ÷ and sqrt), so snapshots are a safety net
   const Online = {
@@ -2320,7 +2850,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     onlineMsg(code ? `You're invited to match ${code}. Pick a name and tap Join.` : '');
     showScreen('online');
   }
-  function presence() { return { id: myId(), name: Save.name, stats: Object.assign({}, Save.stats), role: Online.role, at: Online.joinedAt, ver: BUILD }; }
+  function presence() { return { id: myId(), name: Save.name, stats: Object.assign({}, Save.stats), look: myLook(), role: Online.role, at: Online.joinedAt, ver: BUILD }; }
   async function goOnline(role, code) {
     leaveOnline();
     Save.name = cleanName($('oName').value) || Save.name || 'Golfer';
@@ -2445,11 +2975,11 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       const st = {};
       for (const k of STAT_KEYS) st[k] = clamp(((m.stats && m.stats[k]) | 0) || 1, 1, STAT_MAX);
       const name = cleanName(m.name) || 'Golfer';
-      return { id: m.id, name, human: name, color: SEAT_COLORS[i], stats: st };
+      return { id: m.id, name, human: name, color: SEAT_COLORS[i], stats: st, look: BolfLook.clean(m.look) };
     });
-    while (roster.length < 4) roster.push({ name: names.pop(), color: SEAT_COLORS[roster.length], bot: true, off: (roster.length - 2) * 0.06, stats: Object.assign({}, avg) });
+    while (roster.length < 4) roster.push({ name: names.pop(), color: SEAT_COLORS[roster.length], bot: true, off: (roster.length - 2) * 0.06, stats: Object.assign({}, avg), look: BolfLook.random() });
     const powers = shuffle(unlocked()).slice(0, 3), seed = (Math.random() * 4294967296) >>> 0;
-    G.roster = roster;
+    G.roster = roster; G.progStart = prog();
     G.match = new S.Match(roster, { seed, target: CFG.TARGET, powers });
     Object.assign(Online, { started: true, seed, hid: -1, spec: null, inbox: [] });
     Online.room.send('start', matchInfo());
@@ -2459,7 +2989,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     const m = G.match;
     return {
       ver: BUILD, seed: m.seed, target: m.target, powers: m.powers, tune: myTune(),
-      roster: G.roster.map(r => ({ id: r.id || null, name: r.name, color: r.color, stats: r.stats, bot: !!r.bot })),
+      roster: G.roster.map(r => ({ id: r.id || null, name: r.name, color: r.color, stats: r.stats, bot: !!r.bot, look: r.look })),
       points: m.points.slice(), h: m.hole, hid: Online.hid, spec: Online.spec,
       playing: Online.hid >= 0 && G.overlay !== 'holeRes' && G.overlay !== 'results', final: G.overlay === 'results', order: m.over ? m.order : null,
     };
@@ -2530,7 +3060,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     if (msg.ver !== BUILD) { if (G.overlay === 'online') onlineMsg('The host has a different version of the game. Both refresh the page, then try again.'); return false; }
     if (msg.roster.findIndex(r => r.id === myId()) < 0) { if (G.overlay === 'online') onlineMsg('That match already started. Stay here to play the next one.'); return false; }
     S.setTuning(msg.tune || {}); // everyone plays by the host's settings
-    G.roster = msg.roster.map(r => Object.assign({}, r));
+    G.roster = msg.roster.map(r => Object.assign({}, r)); G.progStart = prog();
     G.match = new S.Match(G.roster, { seed: msg.seed, target: msg.target, powers: msg.powers });
     G.match.points = (msg.points || G.match.points).slice();
     G.match.hole = msg.h | 0;
@@ -2659,7 +3189,104 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     const then = G.afterName; G.afterName = null;
     if (then) then(); else showMenu();
   }
+  // ------------------------------------------------------------ locker: costumes, colours, hats, face pieces, extras
+  const LOCK_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5A1.5 1.5 0 0 1 20 11.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10zm2.5 0h5V7a2.5 2.5 0 0 0-5 0z"/></svg>';
+  const Locker = { cat: 'suit', peek: null };
+  const unlockedCount = () => { const p = prog(); return BolfLook.CATS.reduce((n, c) => n + c.list.filter(it => BolfLook.isUnlocked(it, p)).length, 0); };
+  function openLocker(back) {
+    G.back = back || 'menu'; Locker.peek = null;
+    Save.seen = unlockedCount(); store();
+    renderLocker(); showScreen('look');
+    requestAnimationFrame(lockerFrame);
+  }
+  function closeLocker() {
+    if (G.back === 'results') showScreen('results'); else { renderMenu(); showScreen('menu'); }
+  }
+  // what the preview wears: your look, with a locked item swapped in while you try it on
+  function lockerLook() {
+    const L = Object.assign({}, Save.look);
+    if (Locker.peek) L[Locker.peek.cat] = Locker.peek.id;
+    return L;
+  }
+  function renderLocker() {
+    const tabs = $('lkTabs'), grid = $('lkGrid'), p = prog();
+    tabs.textContent = '';
+    for (const cat of BolfLook.CATS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = cat.name; b.setAttribute('role', 'tab');
+      if (cat.key === Locker.cat) { b.className = 'on'; b.setAttribute('aria-selected', 'true'); }
+      b.addEventListener('click', () => { Locker.cat = cat.key; Locker.peek = null; Sound.click(); renderLocker(); grid.scrollTop = 0; });
+      tabs.appendChild(b);
+    }
+    const cat = BolfLook.CATS.find(x => x.key === Locker.cat);
+    grid.textContent = '';
+    for (const it of cat.list) {
+      const open = BolfLook.isUnlocked(it, p), b = document.createElement('button');
+      const peek = Locker.peek && Locker.peek.cat === cat.key && Locker.peek.id === it.id;
+      b.type = 'button';
+      b.className = 'lkitem' + (Save.look[cat.key] === it.id ? ' on' : '') + (open ? '' : ' locked') + (peek ? ' peek' : '');
+      const tc = document.createElement('canvas');
+      lockerThumb(tc, cat.key, it.id);
+      const nm = document.createElement('span'); nm.textContent = it.name;
+      b.append(tc, nm);
+      if (!open) { const sm = document.createElement('small'); sm.textContent = BolfLook.needText(it); b.appendChild(sm); b.insertAdjacentHTML('beforeend', LOCK_SVG); }
+      b.setAttribute('aria-label', it.name + (open ? '' : `, locked: ${BolfLook.needText(it)}`));
+      b.addEventListener('click', () => {
+        if (open) { Save.look[cat.key] = it.id; Locker.peek = null; store(); }
+        else Locker.peek = { cat: cat.key, id: it.id };
+        Sound.click(); renderLocker();
+      });
+      grid.appendChild(b);
+    }
+    const k = Locker.peek;
+    if (k) {
+      const it = BolfLook.byId(BolfLook.CATS.find(x => x.key === k.cat).list, k.id), n = it.need;
+      const have = n.lv ? `you're level ${p.lv}` : n.wins ? `you've won ${p.wins}` : `you've won ${p.holes}`;
+      $('lkInfo').textContent = `Trying on ${it.name}: ${BolfLook.needText(it).toLowerCase()} to unlock (${have}).`;
+    } else $('lkInfo').textContent = 'Tap anything locked to try it on.';
+  }
+  function lockerThumb(tc, key, id) {
+    const S2 = 66, M = S2 / 2, dpr = Math.min(2, window.devicePixelRatio || 1), x = tc.getContext('2d');
+    tc.width = S2 * dpr; tc.height = S2 * dpr; x.scale(dpr, dpr);
+    if (key === 'color' || key === 'skin') {
+      const it = BolfLook.byId(key === 'color' ? BolfLook.COLORS : BolfLook.SKINS, id);
+      if (id === 'rainbow' && x.createConicGradient) {
+        const g = x.createConicGradient(0, M, M);
+        for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsl(${i * 60},85%,58%)`);
+        x.fillStyle = g;
+      } else x.fillStyle = it.v;
+      x.beginPath(); x.arc(M, M, 24, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,0.55)'; x.lineWidth = 2; x.stroke();
+      return;
+    }
+    const L = Object.assign({}, Save.look, { [key]: id }), h = BolfLook.headOf(L);
+    if (key === 'hat' || key === 'face') { // close up on the head
+      const sc = key === 'hat' ? 2.4 : 3.2, cy = key === 'hat' ? h.y - 5 : h.y;
+      x.translate(M - h.x * sc, M + 2 - cy * sc); x.scale(sc, sc);
+    } else if (key === 'extra') { // head to hips, so small things like the bow tie show
+      const sc = 1.5;
+      x.translate(M + 1, 14 - h.y * sc); x.scale(sc, sc);
+    } else { // the whole costume
+      const sc = Math.min(1.1, (S2 - 8) / -BolfLook.top(L));
+      x.translate(M + 2, S2 - 4); x.scale(sc, sc);
+    }
+    BolfLook.draw(x, L, 0.55, 0);
+  }
+  function lockerFrame() {
+    if (G.overlay !== 'look') return;
+    const pc = $('lkPrev'), dpr = Math.min(2, window.devicePixelRatio || 1), w = pc.clientWidth, h = pc.clientHeight;
+    if (!w || !h) { requestAnimationFrame(lockerFrame); return; }
+    if (pc.width !== Math.round(w * dpr) || pc.height !== Math.round(h * dpr)) { pc.width = Math.round(w * dpr); pc.height = Math.round(h * dpr); }
+    const x = pc.getContext('2d'), t = performance.now() / 1000, L = lockerLook();
+    x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+    const feet = h * 0.74 + 5, sc = Math.min(3.1, (feet - 10) / -BolfLook.top(L));
+    x.translate(w / 2 - 4, feet); x.scale(sc, sc);
+    x.fillStyle = 'rgba(0,0,0,0.18)'; x.beginPath(); x.ellipse(1, 0, 10, 2.2, 0, 0, TAU); x.fill();
+    BolfLook.draw(x, L, -0.3 + Math.sin(t * 2.2) * 0.14, t);
+    requestAnimationFrame(lockerFrame);
+  }
   function renderMenu() {
+    $('mNew').hidden = unlockedCount() <= (Save.seen | 0);
     $('bName').hidden = !SITE;
     $('bName').textContent = Save.name ? 'Name: ' + Save.name : 'Set your name';
     $('mLvl').textContent = Save.level;
@@ -3237,7 +3864,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
   function updateGolfers(dt) {
     const w = G.world, C = w.course;
     for (const p of w.players) {
-      const g = G.gf[p.pid] || (G.gf[p.pid] = { x: p.x, y: p.y, nx: 0, ny: -1, face: 1, club: 0, a: 0, swing: -1, from: 0, cap: CAPS[p.pid % 4] });
+      const g = G.gf[p.pid] || (G.gf[p.pid] = { x: p.x, y: p.y, nx: 0, ny: -1, face: 1, club: 0, a: 0, swing: -1, from: 0 });
       if (g.swing >= 0) {
         g.swing += dt;
         g.club = g.swing < 0.12 ? lerp(g.from, 2.3, g.swing / 0.12) : 2.3;
@@ -3493,18 +4120,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       const pop = (0.7 + 0.3 * Math.min(1, g.a * 1.2)) * GOLFER;
       ctx.scale(pop, pop);
       ctx.fillStyle = 'rgba(0,0,0,0.18)'; ellipse(1, 0, 9, 2);
-      ctx.lineCap = 'round'; ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 3.4;
-      line(-2.5, -13, -3.5, -2); line(2.5, -13, 3.5, -2);
-      ctx.fillStyle = '#1b1c2a'; ellipse(-4.5, -1.3, 3.2, 1.7); ellipse(5, -1.3, 3.2, 1.7);
-      ctx.fillStyle = p.color; rrect(-6.5, -28, 13, 17, 5); ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.16)'; rrect(1.5, -28, 5, 17, 4); ctx.fill();
-      ctx.fillStyle = '#f3c99f'; circle(0.5, -34, 6.2);
-      ctx.fillStyle = g.cap; ctx.beginPath(); ctx.arc(0.5, -35.2, 6.5, Math.PI, 0); ctx.fill(); rrect(3, -36.4, 8, 2.6, 1.3); ctx.fill();
-      ctx.fillStyle = '#1b1c2a'; circle(4, -33.4, 0.95);
-      ctx.translate(0.5, -24); ctx.rotate(g.club);
-      ctx.strokeStyle = p.color; ctx.lineWidth = 3.2; line(0, 0, 5.5, 8.5);
-      ctx.strokeStyle = '#e8eaf0'; ctx.lineWidth = 1.7; line(5.5, 8.5, 12, 21);
-      ctx.fillStyle = '#8d94a3'; rrect(10, 20, 6.5, 3.4, 1.3); ctx.fill();
+      BolfLook.draw(ctx, G.looks[p.pid], g.club, G.time);
       ctx.restore();
     }
   }
@@ -3683,7 +4299,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     for (const p of w.players) {
       if (p.pid === G.me || p.state === STATE.SPLASH || p.state === STATE.HOLED) continue;
       const gv = G.gf[p.pid] && G.gf[p.pid].a > 0.5;
-      tags.push({ p, x: toSX(p.x), y: toSY(p.y) - (gv ? 46 * GOLFER : 16) * G.cam.z - 6, w: ctx.measureText(p.name).width + 22 });
+      tags.push({ p, x: toSX(p.x), y: toSY(p.y) - (gv ? (5 - BolfLook.top(G.looks[p.pid])) * GOLFER : 16) * G.cam.z - 6, w: ctx.measureText(p.name).width + 22 });
     }
     tags.sort((a, b) => b.y - a.y);
     for (let i = 0; i < tags.length; i++) {
@@ -3697,7 +4313,7 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
       const until = G.shout[p.pid];
       if (!until || until < G.time || p.state === STATE.HOLED) continue;
       const gv = G.gf[p.pid] && G.gf[p.pid].a > 0.5, age = 1.4 - (until - G.time);
-      const x = toSX(p.x), y = toSY(p.y) - (gv ? 46 * GOLFER : 16) * G.cam.z - (p.pid === G.me ? 14 : 44);
+      const x = toSX(p.x), y = toSY(p.y) - (gv ? (5 - BolfLook.top(G.looks[p.pid])) * GOLFER : 16) * G.cam.z - (p.pid === G.me ? 14 : 44);
       const k = age < 0.12 ? 0.6 + 0.4 * (age / 0.12) : 1, wob = Math.sin(age * 40) * 1.5 * Math.max(0, 1 - age);
       ctx.save(); ctx.translate(x + wob, y); ctx.scale(k, k);
       ctx.font = `900 16px ${UI}`;
@@ -3789,6 +4405,9 @@ h2{margin:0;font:400 34px/1.05 "Lilita One",Nunito,sans-serif}
     on('bRGolfer', () => { G.back = 'results'; renderGolfer(); showScreen('golfer'); });
     on('gBack', () => { if (G.back === 'results') { $('rPts').hidden = !Save.pts; $('rPts').textContent = Save.pts; showScreen('results'); } else { renderMenu(); showScreen('menu'); } });
     on('bCollect', () => { renderCollect(); showScreen('collect'); });
+    on('bLocker', () => openLocker('menu'));
+    on('bRLocker', () => openLocker('results'));
+    on('lkBack', closeLocker);
     on('cBack', () => showScreen('menu'));
     on('bPractice', () => { renderPick(); showScreen('pick'); });
     on('pBack', () => showScreen('menu'));
