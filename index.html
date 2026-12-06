@@ -713,6 +713,11 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     TIME_LIMIT: 150,
     PORTAL_R: 24,         // a ball whose centre comes this close to a portal's mouth goes through
     PORTAL_CD: 0.6,       // seconds before the same ball can use a portal again
+    SPIN_HW: 6,           // spinner arm half-thickness (px)
+    SPIN_HUB: 10,         // spinner hub radius (px)
+    SPIN_E: 0.8,          // bounce off a spinner (relative to the arm's own motion)
+    SPIN_MU: 0.1,         // grip of a spinner arm
+    SPIN_HOLD: 0.3,       // seconds after touching a spinner before a ball may come to rest
     SHOOT_CLOCK: 15,      // tie-break: seconds to take your one shot
     SHOOT_MAX: 40,        // tie-break: hard stop, whatever is still rolling
     CUP_W: 26,
@@ -729,7 +734,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // Materials: restitution, friction while sliding/rolling, and the steepest slope a slow ball can rest on.
   const MATS = ['grass', 'green', 'sand', 'rock', 'ice', 'spring', 'cup', 'wall', 'sticky'];
   const MAT_ID = { grass: 0, green: 1, sand: 2, rock: 3, ice: 4, spring: 5, cup: 6, wall: 7, sticky: 8 };
-  const GREEN = 1, SPRING = 5, CUP = 6, WALL = 7, STICKY = 8;
+  const GREEN = 1, ROCK = 3, SPRING = 5, CUP = 6, WALL = 7, STICKY = 8;
   const M_E = [0.40, 0.25, 0.05, 0.52, 0.34, 1.00, 0.15, 0.50, 0.05];
   const M_MU = [0.30, 0.47, 3.0, 0.22, 0.03, 0.0, 0.60, 0.10, 0.30];
   const M_MS = [0.27, 0.18, 9.0, 0.25, 0.08, 0.20, 1.50, 0.25, 9.0];
@@ -812,6 +817,16 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   const S2 = Math.SQRT1_2;
   const diamond = (cx, cy, r) => [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
+  // sin/cos from + - * / only, so every browser computes exactly the same spinner positions
+  // (Math.sin may differ in the last bit between engines). Error under 1e-9.
+  const PI = 3.141592653589793, TAU = 6.283185307179586, HALF_PI = 1.5707963267948966;
+  function dsin(x) {
+    x -= TAU * Math.floor((x + PI) / TAU); // into [-pi, pi)
+    if (x > HALF_PI) x = PI - x; else if (x < -HALF_PI) x = -PI - x; // into [-pi/2, pi/2]
+    const x2 = x * x;
+    return x * (1 - (x2 / 6) * (1 - (x2 / 20) * (1 - (x2 / 42) * (1 - (x2 / 72) * (1 - (x2 / 110) * (1 - x2 / 156))))));
+  }
+  const dcos = x => dsin(x + HALF_PI);
   function xShape(cx, cy, a, w) {
     // an X made of two crossing bars, as one polygon (no trig: 45 degrees via sqrt(1/2))
     const P = [[w, a], [w, w], [a, w], [a, -w], [w, -w], [w, -a], [-w, -a], [-w, -w], [-a, -w], [-a, w], [-w, w], [-w, a]];
@@ -821,6 +836,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   const SHOOTOUT = {
     name: 'Closest to the Pin', w: 30, h: 18, theme: 'meadow',
     tee: [3, 8], cup: [22.5, 10],
+    floor: 'sand',
+    outline: [[0.5, 0.5], [29.5, 0.5], [29.5, 18], [0.5, 18]], // walls all round
+    water: [rect(0, 17, 30, 19.6)], // short or long into the sea: no distance
     solids: [
       { p: [[0, 8], [6.5, 8], [7.6, 9.8], [5.6, 12.6], [3.4, 11.2], [0, 12.4]] },
       { p: [[14, 10], [29, 10], [30, 11.6], [27.4, 14.8], [24, 13.4], [19.6, 15], [16.2, 13.2], [13.4, 11.8]] },
@@ -830,6 +848,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     {
       name: 'Sky Islands', w: 30, h: 24, theme: 'meadow',
       tee: [3, 9], cup: [26, 12],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [29.5, 0.5], [29.5, 24], [0.5, 24]], // walls all round
+      water: [rect(0, 23, 30, 25.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 9], [7, 9], [8.2, 11], [6.2, 14], [4.2, 12.6], [2.2, 15.2], [0, 12.2]] },
         { p: [[9, 6], [13.5, 6], [14.8, 8], [12.5, 10.4], [10.6, 9.2], [8.4, 8.4]] },
@@ -855,6 +876,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     {
       name: 'The Basin', w: 34, h: 20, theme: 'canyon',
       tee: [2.5, 9], cup: [29.5, 13.5],
+      outline: [[0.5, 0.5], [33.5, 0.5], [33.5, 20], [0.5, 20]], // walls all round
       solids: [
         { p: [[0, 9], [6, 9], [8, 10], [11, 14], [14, 16.5], [19, 16.5], [22, 13.5], [25.4, 13.5], [25.4, 20.5], [0, 20.5]] },
         { p: [[25, 7], [34, 7], [34, 20.5], [25, 20.5], [25, 13.5], [32, 13.5], [32, 10.6], [25, 10.6]], round: 0.2 },
@@ -879,6 +901,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         { p: rect(5, 6.6, 10.5, 7.8), mat: 'rock', round: 0.4 },
       ],
       water: [rect(15, 12, 20, 16.6)],
+      spinners: [[17.5, 8, 1.6, 2, 0.45, 0]],
     },
     {
       name: 'The Tower', w: 16, h: 22, theme: 'space', round: 0.6,
@@ -924,6 +947,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     {
       name: 'Ramp Jump', w: 32, h: 18, theme: 'canyon',
       tee: [2.5, 10], cup: [29, 11],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [31.5, 0.5], [31.5, 18], [0.5, 18]], // walls all round
+      water: [rect(0, 17, 32, 19.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 10], [7, 10], [11, 7.6], [12, 7.6], [12.4, 18.5], [0, 18.5]], round: 0.3 },
         { p: [[15, 12], [18, 12], [17.5, 13.3], [15.5, 13.3]], mat: 'rock' },
@@ -959,6 +985,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     {
       name: 'Castle Moat', w: 24, h: 14, theme: 'meadow',
       tee: [2.2, 9], cup: [11.5, 4],
+      outline: [[0.5, 0.5], [23.5, 0.5], [23.5, 14], [0.5, 14]], // walls all round
       solids: [
         { p: [[0, 9], [5, 9], [5, 11], [18, 11], [18, 9], [24, 9], [24, 14.5], [0, 14.5]] },
         { p: [[8, 11.4], [8, 7], [9, 7], [9, 6], [10, 6], [10, 4], [13, 4], [13, 6], [14, 6], [14, 7], [15, 7], [15, 11.4]], mat: 'rock', zones: [['grass', 8, 15]] },
@@ -982,17 +1009,22 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // a tall goo backboard behind the green catches long shots
       name: 'Backboard', w: 24, h: 18, theme: 'meadow', round: 0.3,
       tee: [2.5, 10], cup: [17.2, 11],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [23.5, 0.5], [23.5, 18], [0.5, 18]], // walls all round
+      water: [rect(0, 17, 24, 19.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 10], [6, 10], [7, 11.5], [5.5, 14], [3, 13.2], [0, 13.8]] },
         { p: [[10, 12.5], [13, 12.5], [12.4, 14], [10.6, 14]], mat: 'rock' },
         { p: [[14.6, 11], [20, 11], [20, 4], [22, 4], [22, 12.5], [20, 15], [17, 15.5], [14.4, 12.5]] },
       ],
       sticky: [[19.5, 4.2, 20.5, 10.4]],
+      spinners: [[11.5, 7, 2.6, 3, -0.35, 0.1]],
     },
     {
       // the cliff is too tall for one shot: stick to the goo face, or hop via the floating rock
       name: 'Cliffside', w: 22, h: 22, theme: 'canyon', round: 0.25,
       tee: [3, 17], cup: [18, 7],
+      outline: [[0.5, 0.5], [21.5, 0.5], [21.5, 22], [0.5, 22]], // walls all round
       solids: [
         // the face leans back a little, so a shot up along the goo carries onto the top
         { p: [[0, 17], [10.6, 17], [10.89, 15.4], [11.93, 9.6], [12.4, 7], [22, 7], [22, 22.5], [0, 22.5]] },
@@ -1004,6 +1036,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // hop across mushroom caps; goo on the last stem saves balls that fall short
       name: 'Mushrooms', w: 28, h: 20, theme: 'candy', round: 0.35,
       tee: [3, 12], cup: [24.2, 11],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [27.5, 0.5], [27.5, 20], [0.5, 20]], // walls all round
+      water: [rect(0, 19, 28, 21.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 12], [6, 12], [7, 13], [4, 13.6], [4, 20.5], [2.5, 20.5], [2.5, 13.6], [0, 13.6]] },
         { p: [[9.5, 9], [10.5, 8], [15.5, 8], [16.5, 9], [13.6, 9.8], [13.6, 20.5], [12.4, 20.5], [12.4, 9.8]] },
@@ -1042,6 +1077,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // over the first peak and across the lake; the far slope is goo so short shots don't roll back in
       name: 'Twin Peaks', w: 30, h: 18, theme: 'canyon', round: 0.3,
       tee: [1.5, 13], cup: [23.5, 7.5],
+      outline: [[0.5, 0.5], [29.5, 0.5], [29.5, 18], [0.5, 18]], // walls all round
       solids: [
         { p: [[0, 13], [3, 13], [6.8, 8], [8.2, 8], [12, 13], [12, 18.5], [0, 18.5]] },
         { p: rect(11.6, 16.2, 18.4, 18.5), round: 0 },
@@ -1084,12 +1120,16 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // too wide to carry, but warm air rises out of the gorge: fall in and it lifts you to the far side
       name: 'Updraft Gorge', w: 30, h: 20, theme: 'canyon', round: 0.3,
       tee: [3, 8], cup: [25.5, 10.2],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [29.5, 0.5], [29.5, 20], [0.5, 20]], // walls all round
+      water: [rect(0, 19, 30, 21.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 8], [10.6, 8], [11.4, 9.2], [11, 13], [11.6, 20.5], [0, 20.5]] },
         { p: [[18.4, 10.2], [30, 10.2], [30, 20.5], [18.8, 20.5], [18, 15], [18.6, 12]], zones: [['sand', 19, 21.4]] },
         { p: [[13.6, 3.2], [16.4, 2.8], [17, 4.2], [14.4, 4.8]], mat: 'rock' },
       ],
       fans: [[11.6, 6.4, 18.2, 21, 0.3, -2.1]],
+      spinners: [[15, 7.6, 2, 2, 0.35, 0.25]],
     },
     {
       // the cup is locked in a vault: the only way in is the portal over the pool
@@ -1130,17 +1170,22 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // the cup sits in the crater; miss and it's the lava
       name: 'Volcano', w: 34, h: 22, theme: 'lava', round: 0.25,
       tee: [2.8, 16], cup: [18.9, 14],
+      floor: 'rock',
+      outline: [[0.5, 0.5], [33.5, 0.5], [33.5, 22], [0.5, 22]], // walls all round
       solids: [
         { p: [[0, 16], [5.6, 16], [6.4, 17.4], [4.4, 19.6], [2, 18.8], [0, 19.2]] },
         { p: [[7.4, 22.5], [10.4, 18.4], [10.4, 17], [13, 17], [15.4, 13.4], [16.4, 12], [17.4, 12], [18, 14], [19.8, 14], [20.4, 12], [21.4, 12], [22.4, 13.4], [24.8, 17], [27.4, 17], [27.4, 18.4], [30.6, 22.5]],
           mat: 'rock', zones: [['grass', 10.4, 13], ['grass', 24.8, 27.4]] },
       ],
-      water: [rect(4.8, 20.6, 33, 23)],
+      water: [rect(0, 20.6, 34, 23.5)],
     },
     {
       // let the ice do the work: down the run, off the kicker, over the gap
       name: 'Ski Jump', w: 36, h: 20, theme: 'snow', round: 0.25,
       tee: [2, 4.6], cup: [32, 15.2],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [35.5, 0.5], [35.5, 20], [0.5, 20]], // walls all round
+      water: [rect(0, 19, 36, 21.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 4.6], [4, 4.6], [12.6, 12], [15, 12.4], [16.6, 11.4], [16.8, 20.5], [0, 20.5]], zones: [['ice', 4, 15.2]] },
         { p: [[22.4, 13.2], [25.6, 14.6], [30, 15.2], [36, 15.2], [36, 20.5], [22.8, 20.5]], zones: [['sand', 22.4, 25.4]] },
@@ -1165,6 +1210,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // everything slides to the bottom: it's a putting fight in the basin
       name: 'The Funnel', w: 30, h: 22, theme: 'candy', round: 0.3,
       tee: [3, 5], cup: [15, 19.4],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [29.5, 0.5], [29.5, 22], [0.5, 22]], // walls all round
+      water: [rect(0, 21, 30, 23.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 5], [6.4, 5], [7, 6.2], [4.6, 7.4], [1.6, 7], [0, 7.2]] },
         { p: [[2, 10], [3.4, 9.4], [13.2, 18.2], [13.2, 22.5], [2, 22.5]], zones: [['ice', 3.4, 13.2], ['sand', 7.4, 8.6]] },
@@ -1172,6 +1220,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         { p: rect(13.2, 19.4, 16.8, 22.5), round: 0 },
         { p: [[14.2, 7], [15.8, 7], [15, 9.6]], mat: 'rock', round: 0.15 },
       ],
+      spinners: [[15, 15.2, 2.4, 2, 0.5, 0]],
     },
     {
       // too high to lob: stick to the goo on the ceiling, then shoot through the window
@@ -1192,6 +1241,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // low gravity: everything floats and flies twice as far
       name: 'Moon Base', w: 40, h: 22, theme: 'space', round: 0.3,
       tee: [3, 14], cup: [27.5, 16],
+      outline: [[0.5, 0.5], [39.5, 0.5], [39.5, 22], [0.5, 22]], // walls all round
       solids: [
         { p: [[0, 14], [6, 14], [8, 15.6], [10.4, 15.6], [12.4, 14], [15.4, 13], [17.4, 10.6], [19.6, 10.6], [21.6, 13], [24, 14], [25.6, 16], [29.4, 16], [31, 14], [36, 14], [40, 13.4], [40, 22.5], [0, 22.5]],
           mat: 'rock', zones: [['grass', 0, 6], ['grass', 25.6, 29.4], ['grass', 31, 40]] },
@@ -1200,6 +1250,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         { p: [[33, 8], [34.6, 7.6], [35, 9], [33.4, 9.4]], mat: 'rock' },
       ],
       fans: [[-4, -6, 44, 26, 0, -0.45]],
+      spinners: [[9, 7, 2.6, 3, 0.22, 0], [21.5, 5.2, 2, 2, -0.3, 0.1]],
     },
     {
       // the cup is twelve floors up: roll into the lift shaft and ride the air
@@ -1219,6 +1270,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // climb the canopies; the cup is on the tallest tree
       name: 'Treetops', w: 32, h: 22, theme: 'meadow', round: 0.5,
       tee: [3, 16], cup: [24.7, 5.6],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [31.5, 0.5], [31.5, 22], [0.5, 22]], // walls all round
+      water: [rect(0, 21, 32, 23.6)], // the drop below is the sea now: in you go, back to where you hit it
       solids: [
         { p: [[0, 16], [6, 16], [7.6, 17.6], [7, 22.5], [0, 22.5]], round: 0.3 },
         { p: rect(10.2, 13, 11.2, 22.5), mat: 'rock', round: 0.1 },
@@ -1241,6 +1295,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         { p: rect(9, 8.8, 10.4, 10.4), mat: 'rock', round: 0.3 },
         { p: rect(24.6, 8.8, 26, 10.4), mat: 'rock', round: 0.3 },
       ],
+      spinners: [[14, 5.5, 2.8, 4, 0.3, 0.12]],
     },
     {
       // ride the hills; keep enough speed to clear the pools in the dips
@@ -1272,6 +1327,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       // to the rocks at the foot, and anything over the top goes in the sea and back to where you hit it
       name: 'Lighthouse', w: 28, h: 24, theme: 'meadow', round: 0.2,
       tee: [3, 17], cup: [14.8, 12.4],
+      floor: 'sand',
+      outline: [[0.5, 0.5], [27.5, 0.5], [27.5, 24], [0.5, 24]], // walls all round
       solids: [
         { p: [[0, 17], [7.6, 17], [9.2, 18.6], [8.8, 20.8], [0, 20.8]], round: 0.3 },
         { p: [[9.8, 20.8], [11, 16.8], [19, 16.8], [21.2, 20.8]], mat: 'rock', zones: [['grass', 11, 13]] },
@@ -1291,6 +1348,32 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         { p: diamond(11, 13, 0.8), mat: 'rock', round: 0.1 },
         { p: rect(0, 21.6, 22, 26), zones: [['sand', 0, 6.4], ['sand', 8.6, 13.4]], round: 0 },
       ],
+    },
+    {
+      // a windmill on the hill between you and the flag: time it through the sails, chip up onto the
+      // mill and over, or skim the roof above them
+      name: 'Windmill', w: 30, h: 18, theme: 'meadow', round: 0.3,
+      tee: [3, 13], cup: [24.5, 14],
+      outline: [[0.5, 0.5], [29.5, 0.5], [29.5, 18], [0.5, 18]],
+      solids: [
+        { p: [[0, 13], [10.6, 13], [12.2, 13.6], [17, 13.6], [18.4, 14], [30, 14], [30, 18.5], [0, 18.5]], zones: [['sand', 19.4, 21]] },
+        { p: [[12.4, 13.7], [12.9, 10.2], [16.1, 10.2], [16.6, 13.7]], mat: 'rock', round: 0, zones: [['grass', 12.9, 16.1]], look: 'mill' },
+      ],
+      spinners: [[14.5, 6.6, 2.6, 4, 0.3, 0.06, 8, 'wood']],
+    },
+    {
+      // three spinners over three pits under a low roof: thread the arms, or hop low beneath them
+      name: 'Spin Cycle', w: 34, h: 11, theme: 'space', round: 0.3,
+      tee: [3, 7.6], cup: [30, 7.6],
+      outline: [[0.5, 1], [33.5, 1], [33.5, 11], [0.5, 11]],
+      solids: [
+        { p: rect(0, 7.6, 6.2, 12) },
+        { p: rect(8.8, 7.6, 14.2, 12) },
+        { p: rect(16.8, 7.6, 22.2, 12) },
+        { p: rect(24.8, 7.6, 34, 12) },
+      ],
+      water: [rect(5, 8.6, 26, 12)],
+      spinners: [[7.5, 4.6, 1.4, 3, 0.35, 0], [15.5, 4.6, 1.4, 3, -0.45, 0.2], [23.5, 4.6, 1.4, 3, 0.6, 0.5]],
     },
   ];
 
@@ -1363,7 +1446,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     const goo = (L.sticky || []).map(b => { const x0 = mx(b[0]), x1 = mx(b[2]); return [Math.min(x0, x1), b[1] * T, Math.max(x0, x1), b[3] * T]; });
 
     const polys = [];
-    if (L.outline) polys.push({ p: flat(L.outline), kind: 'outline', mat: 0, round: L.round || 0, zones: [] });
+    // floor: what the outline's floor is made of (sand under a sea, rock under lava); grass if unset
+    if (L.outline) polys.push({ p: flat(L.outline), kind: 'outline', mat: 0, round: L.round || 0, zones: L.floor ? [[L.floor, -1e3, 1e3]] : [] });
     for (const s of L.solids) {
       polys.push({ p: flat(s.p), kind: 'solid', mat: MAT_ID[s.mat || 'grass'], round: s.round !== undefined ? s.round : L.round || 0, zones: (s.zones || []).map(mzone), look: s.look || null });
     }
@@ -1464,6 +1548,12 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     // air that pushes (fans, updrafts, low gravity) and one-way portals
     const fans = (L.fans || []).map(f => { const x0 = mx(f[0]), x1 = mx(f[2]); return { x0: Math.min(x0, x1), y0: f[1] * T, x1: Math.max(x0, x1), y1: f[3] * T, ax: mirror ? -f[4] : f[4], ay: f[5] }; });
     const portals = (L.portals || []).map(q => ({ ix: mx(q[0]), iy: q[1] * T, ox: mx(q[2]), oy: q[3] * T }));
+    // spinners: [cx, cy, arm length, arms, turns per second (+ clockwise), start angle in turns, half-thickness px?, style?]
+    const spinners = (L.spinners || []).map(q => {
+      const n = Math.max(1, q[3] | 0), w = q[4] * TAU, a0 = q[5] * TAU, ck = [], sk = [];
+      for (let k = 0; k < n; k++) { ck.push(dcos((TAU * k) / n)); sk.push(dsin((TAU * k) / n)); }
+      return { x: mx(q[0]), y: q[1] * T, len: q[2] * T, n, w: mirror ? -w : w, a0: mirror ? PI - a0 : a0, hw: typeof q[6] === 'number' ? q[6] : CFG.SPIN_HW, hub: CFG.SPIN_HUB, ck, sk, style: q[7] || null };
+    });
     const water = (L.water || []).map(w => {
       let p = flat(w);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -1538,7 +1628,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
 
     return {
       seed: spec.seed >>> 0, level: li, mirror, name: L.name, theme, W, H, TOP, BOT, open: !outline,
-      polys: polys.map(q => (q.look ? { p: q.p, m: q.m, kind: q.kind, look: q.look } : { p: q.p, m: q.m, kind: q.kind })), water, fans, portals,
+      polys: polys.map(q => (q.look ? { p: q.p, m: q.m, kind: q.kind, look: q.look } : { p: q.p, m: q.m, kind: q.kind })), water, fans, portals, spinners,
       segs: Float64Array.from(segs), nSeg, grid, tee, starts,
       cupX, cupY, cupL: cupX - CW / 2, cupR: cupX + CW / 2, distAt, nav: { NS, nx, ny, dist },
       shootout: tb && Array.isArray(spec.shootout) ? spec.shootout.filter(v => v === (v | 0) && v >= 0 && v < 4) : null,
@@ -1594,8 +1684,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     return flags;
   }
 
-  function integrate(b, h, C) {
+  function integrate(b, h, C, tm) {
     if (b.sg > 0) b.sg -= h; // stick grace: just shot or just knocked loose
+    if (b.spn > 0) b.spn -= h;
     b.vy += b.gk * h;
     b.fan = false;
     if (C.fans.length) {
@@ -1609,11 +1700,54 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     if (b.gnd && b.vx * b.vx + b.vy * b.vy < 1600) k -= 1.5 * h; // slow rolling settles instead of rocking in a dip
     b.vx *= k; b.vy *= k;
     b.x += b.vx * h; b.y += b.vy * h;
-    const fl = collide(b, C);
+    let fl = collide(b, C);
+    if (C.spinners.length) fl |= spinHit(b, C, tm || 0);
     cupLid(b, C);
     if (C.portals.length) portal(b, h, C);
     if (!b.gnd) b.f |= FLAG.air;
     return fl;
+  }
+  // Spinning arms (capsules from the hub out to the tip) and the hub itself. The arm moves, so the
+  // bounce is worked out relative to the arm's own speed at the contact point: a ball the arm comes
+  // round and meets gets swatted. tm = course time in seconds, the same for everyone.
+  function spinHit(b, C, tm) {
+    let flags = 0;
+    for (let i = 0; i < C.spinners.length; i++) {
+      const sp = C.spinners[i], reach = sp.len + sp.hw + R;
+      let px = b.x - sp.x, py = b.y - sp.y;
+      if (px * px + py * py >= reach * reach) continue;
+      const a = sp.a0 + sp.w * tm, c0 = dcos(a), s0 = dsin(a);
+      for (let k = -1; k < sp.n; k++) {
+        let qx = sp.x, qy = sp.y, rr = R + sp.hub, ux = 0, uy = 0;
+        if (k >= 0) {
+          ux = c0 * sp.ck[k] - s0 * sp.sk[k]; uy = c0 * sp.sk[k] + s0 * sp.ck[k];
+          let t = px * ux + py * uy;
+          t = t < 0 ? 0 : t > sp.len ? sp.len : t;
+          qx += ux * t; qy += uy * t; rr = R + sp.hw;
+        }
+        const ex = b.x - qx, ey = b.y - qy, d2 = ex * ex + ey * ey;
+        if (d2 >= rr * rr) continue;
+        const d = Math.sqrt(d2);
+        let nx, ny;
+        if (d > 1e-7) { nx = ex / d; ny = ey / d; } else if (k >= 0) { nx = -uy; ny = ux; } else { nx = 0; ny = -1; }
+        b.x += nx * (rr - d); b.y += ny * (rr - d);
+        const svx = -sp.w * (qy - sp.y), svy = sp.w * (qx - sp.x); // the arm's speed where it touches
+        const rvx = b.vx - svx, rvy = b.vy - svy, vn = rvx * nx + rvy * ny;
+        if (vn < 0) {
+          const tx = -ny, ty = nx;
+          let vt = rvx * tx + rvy * ty, vnOut = -vn * CFG.SPIN_E;
+          if (b.f & FLAG.heavy) vnOut *= 0.5;
+          const jt = CFG.SPIN_MU * (vnOut - vn);
+          if (vt > jt) vt -= jt; else if (vt < -jt) vt += jt; else vt = 0;
+          b.vx = svx + tx * vt + nx * vnOut; b.vy = svy + ty * vt + ny * vnOut;
+          flags |= 1;
+          if (-vn > b.hitV) { b.hitV = -vn; b.hitMat = ROCK; }
+        }
+        b.spn = CFG.SPIN_HOLD;
+        px = b.x - sp.x; py = b.y - sp.y;
+      }
+    }
+    return flags;
   }
   // through a portal: same velocity, out of the exit. ox/oy move too, so the wall-crossing guard
   // doesn't mistake the jump for a ball tunnelling through the ground.
@@ -1689,6 +1823,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   const REST2 = CFG.REST_SPEED * CFG.REST_SPEED;
   const PUSH_MAX = R * 0.5; // most one ball is pushed out of another per substep
   function restCheck(b, dt) {
+    if (b.spn > 0) { b.restT = 0; b.wT = 0; b.wx = b.x; b.wy = b.y; return false; } // riding or batted by a spinner
     // a ball pinned in a crevice can buzz in place forever: if it hasn't really moved, it's stopped
     const sx = b.x - b.wx, sy = b.y - b.wy;
     if (sx * sx + sy * sy < 4 && !b.fan) { b.wT += dt; if (b.wT > 0.6) return true; } else { b.wx = b.x; b.wy = b.y; b.wT = 0; }
@@ -1741,7 +1876,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // Single-ball forecast with the real physics (shot preview, bot planning). Ignores other balls.
   // (vx, vy) are world velocities, already scaled by bp.k.
   function probe(C, x, y, vx, vy, bp, maxT, opts) {
-    const b = { x, y, vx, vy, f: bp.f, gk: bp.gk, dk: bp.dk, gnd: false, nx: 0, ny: -1, mat: 0, hitV: 0, hitMat: 0, restT: 0, wx: x, wy: y, wT: 0, sg: CFG.SHOT_GRACE, pc: 0, fan: false };
+    const b = { x, y, vx, vy, f: bp.f, gk: bp.gk, dk: bp.dk, gnd: false, nx: 0, ny: -1, mat: 0, hitV: 0, hitMat: 0, restT: 0, wx: x, wy: y, wT: 0, sg: CFG.SHOT_GRACE, pc: 0, fan: false, spn: 0 };
+    const t0 = (opts && opts.t0) || 0; // course time when the shot leaves (spinners keep turning)
     // stopAtImpact: end at the first bounce off anything. stopAtLand: carry on past walls and ceilings
     // and end where the ball first comes down on ground (opts.cut then marks the first bounce in the path).
     const path = opts && opts.path, stopAtImpact = opts && opts.stopAtImpact, stopAtLand = opts && opts.stopAtLand, box = opts && opts.box;
@@ -1750,7 +1886,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     while (t < maxT) {
       const n = substeps(b.vx * b.vx + b.vy * b.vy), h = DT / n;
       for (let s = 0; s < n; s++) {
-        const fl = integrate(b, h, C);
+        const fl = integrate(b, h, C, t0 + t + s * h);
         if (box && !landed) { if (b.x < box.x0) box.x0 = b.x; if (b.x > box.x1) box.x1 = b.x; if (b.y < box.y0) box.y0 = b.y; if (b.y > box.y1) box.y1 = b.y; }
         if (fl & 1) {
           if (fx !== fx) {
@@ -1792,7 +1928,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       x: st.x, y: st.y, vx: 0, vy: 0, state: REST, cd: 0, energy: CFG.ENERGY_START,
       splashT: 0, place: 0, finishTime: 0, strokes: 0, seq: 0, sx: st.x, sy: st.y,
       restT: 0, moveT: 0, wx: st.x, wy: st.y, wT: 0, sg: 0, f: 0, gk: CFG.G * kS * kS, dk: CFG.AIR_K * kS, mass: 1,
-      gnd: true, nx: 0, ny: -1, mat: 0, dnf: false, snx: 0, sny: -1, hitV: 0, hitMat: 0, pc: 0, tp: 0, fan: false,
+      gnd: true, nx: 0, ny: -1, mat: 0, dnf: false, snx: 0, sny: -1, hitV: 0, hitMat: 0, pc: 0, tp: 0, fan: false, spn: 0,
     };
   }
 
@@ -1876,6 +2012,14 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         if (p.cd > 0 && p.state === REST) p.cd = Math.max(0, p.cd - DT);
         if (p.state === SPLASH) { p.splashT -= DT; if (p.splashT <= 0) this._respawn(p); }
       }
+      const t0 = (this.tick - 1) * DT; // course time at the start of this step (spinners)
+      if (C.spinners.length) for (const p of P) {
+        if (p.state !== REST || p.place || p.out) continue;
+        const vx = p.vx, vy = p.vy, x = p.x, y = p.y;
+        p.vx = 0; p.vy = 0;
+        if (spinHit(p, C, t0)) { const nvx = p.vx, nvy = p.vy; this._wake(p); p.vx = nvx; p.vy = nvy; ev.push({ t: 'hit', pid: p.pid, v: Math.sqrt(nvx * nvx + nvy * nvy), m: ROCK, x: p.x, y: p.y }); }
+        else { p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.spn = 0; }
+      }
       let v2max = 0;
       for (const p of P) if (p.state === MOVE) { const v2 = p.vx * p.vx + p.vy * p.vy; if (v2 > v2max) v2max = v2; }
       if (v2max > 0) {
@@ -1884,7 +2028,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
           for (const p of P) { p.ox = p.x; p.oy = p.y; } // where every ball started this substep
           for (const p of P) {
             if (p.state !== MOVE) continue;
-            const tp0 = p.tp | 0, fl = integrate(p, h, C);
+            const tp0 = p.tp | 0, fl = integrate(p, h, C, t0 + s * h);
             if ((p.tp | 0) !== tp0) ev.push({ t: 'portal', pid: p.pid, x: p.x, y: p.y });
             if (fl & 8) { this._settle(p); ev.push({ t: 'stick', pid: p.pid, x: p.x, y: p.y }); continue; }
             if ((fl & 1) && (p.f & FLAG.grenade) && !(p.f & FLAG.boomDone)) this._boom(p);
@@ -2044,7 +2188,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         ff: this.firstFinish, fc: this.finishCount, powers: this.powers.slice(), practice: this.practice,
         p: this.players.map(p => [p.x, p.y, p.vx, p.vy, p.state, p.cd, p.energy, p.splashT, p.place,
           p.finishTime, p.strokes, p.seq, p.sx, p.sy, p.restT, p.moveT, p.f, p.gnd ? 1 : 0, p.nx, p.ny, p.mat,
-          p.dnf ? 1 : 0, p.snx, p.sny, p.gk, p.dk, p.mass, p.wx, p.wy, p.wT, p.knocked ? 1 : 0, p.smat, p.cdTime, p.sg, p.sdq ? 1 : 0, p.sd === undefined ? -1 : p.sd, p.pc || 0]),
+          p.dnf ? 1 : 0, p.snx, p.sny, p.gk, p.dk, p.mass, p.wx, p.wy, p.wT, p.knocked ? 1 : 0, p.smat, p.cdTime, p.sg, p.sdq ? 1 : 0, p.sd === undefined ? -1 : p.sd, p.pc || 0, p.spn || 0]),
       };
     }
     load(s) {
@@ -2060,7 +2204,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         p.gk = a[24]; p.dk = a[25]; p.mass = a[26]; p.wx = a[27]; p.wy = a[28]; p.wT = a[29];
         p.knocked = !!a[30]; p.smat = a[31]; p.cdTime = a[32]; p.sg = a[33] || 0;
         p.sdq = a[34] ? 1 : 0; if (a[35] >= 0) p.sd = a[35]; else delete p.sd;
-        p.pc = a[36] || 0;
+        p.pc = a[36] || 0; p.spn = a[37] || 0;
       });
       this.events.length = 0;
     }
@@ -2139,7 +2283,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
 
   const api = {
     CFG, DT, MATS, STATE, POWERS, POWER_KEYS, FLAG, THEMES, LEVELS, STAT, STAT_MAX, SNIPER_T, TUNE,
-    RNG, buildCourse, World, Match, probe, ballParams, launchMax, coneT, powerToSpeed, launchVel, isPutt, rotateT, pip, setTuning,
+    RNG, buildCourse, World, Match, probe, dsin, dcos, ballParams, launchMax, coneT, powerToSpeed, launchVel, isPutt, rotateT, pip, setTuning,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GolfSim = api;
@@ -2192,6 +2336,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       this.reach = null; // {w, h}: the most a shot may span, matching what the human can see
       this.stuck = 0;
       this.shotFrom = null;
+      this.launchTick = -1; // on a course with spinners: the tick the planned shot leaves on
     }
 
     gauss() {
@@ -2218,8 +2363,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     sim(C, p, a, pw, kind, u) {
       const ang = (a * Math.PI) / 180, sp = powerToSpeed(pw, kind, p);
       const v = launchVel(p, Math.cos(ang) * sp, -Math.sin(ang) * sp, kind, u || 0);
-      const bp = ballParams(p, kind), box = this.reach ? {} : null;
-      const r = probe(C, p.x, p.y, v[0] * bp.k, v[1] * bp.k, bp, 8, box ? { box } : undefined);
+      const bp = ballParams(p, kind), box = this.reach ? {} : null, timed = this.launchTick >= 0;
+      const opts = box || timed ? { box: box || undefined, t0: timed ? this.launchTick * S.DT : 0 } : undefined;
+      const r = probe(C, p.x, p.y, v[0] * bp.k, v[1] * bp.k, bp, 8, opts);
       if (box && this.tooFar(C, box)) r.far = true;
       return r;
     }
@@ -2330,6 +2476,14 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
           this.stuck = mx * mx + my * my < 400 ? this.stuck + 1 : 0;
           this.shotFrom = null;
         }
+        // Spinners keep turning, so a shot's outcome depends on when it leaves: pick the moment
+        // now (after the countdown or cooldown and a human-ish line-up), plan every candidate for
+        // that moment, then fire on that tick.
+        if (w.course.spinners.length) {
+          this.aimFor = Math.max(0.15, this.aimTime * (0.75 + 0.5 * this.rng()));
+          const ready = w.phase === 'countdown' ? w.countdown : p.cd;
+          this.launchTick = w.tick + Math.ceil((ready + this.aimFor + 0.25) / S.DT);
+        } else this.launchTick = -1;
         this.job = this.makeJob(w, p);
         this.mode = 'plan';
       }
@@ -2337,15 +2491,20 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         used = this.runJob(w, p, budget);
         if (this.job.done) {
           this.plan = this.finalize(w, p);
-          // A person can scout during the countdown, but only starts dragging once it ends:
-          // bots wait out their countdown too, then take a human-ish moment to line up the swing.
-          this.aimFor = Math.max(0.15, this.aimTime * (0.75 + 0.5 * this.rng()));
-          this.wait = (w.phase === 'countdown' ? w.countdown : p.cd) + this.aimFor;
+          if (this.launchTick >= 0) this.wait = (this.launchTick - w.tick) * S.DT;
+          else {
+            // A person can scout during the countdown, but only starts dragging once it ends:
+            // bots wait out their countdown too, then take a human-ish moment to line up the swing.
+            this.aimFor = Math.max(0.15, this.aimTime * (0.75 + 0.5 * this.rng()));
+            this.wait = (w.phase === 'countdown' ? w.countdown : p.cd) + this.aimFor;
+          }
           this.mode = this.plan ? 'aim' : 'idle';
         }
       } else if (this.mode === 'aim') {
-        this.wait -= dt;
+        const timed = this.launchTick >= 0;
+        this.wait = timed ? (this.launchTick - w.tick) * S.DT : this.wait - dt;
         if (p.cd <= 0 && w.phase === 'race') this.aiming = Math.min(1, Math.max(this.aiming, 1 - this.wait / Math.max(0.3, this.aimFor)));
+        if (timed && this.wait < -0.15) { this.mode = 'idle'; return used; } // missed the moment: plan again
         if (this.wait <= 0 && w.canShoot(p)) {
           send({ type: 'shot', pid: p.pid, vx: this.plan.vx, vy: this.plan.vy, kind: this.plan.kind || undefined });
           this.shotFrom = [p.x, p.y];
@@ -2880,12 +3039,12 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // ------------------------------------------------------------ look
   // Flat palettes, one per course theme. Backgrounds stay plain on purpose: the shapes are the show.
   const THEME = {
-    meadow: { bg: ['#86d0f7', '#e0f6ff'], fill: '#8d5b35', rim: '#4a2c17', side: ['#6d4428', '#7f5131'], grass: ['#3b9b2e', '#69cb4c'], green: ['#4fba3e', '#9be97b'], rock: ['#6b717f', '#9ea5b1'], sand: ['#d6af59', '#f4db92'], ice: ['#79c9ee', '#ddf6ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#4ab3f1', '#1d64a8'], flag: '#ff4d5e' },
-    candy: { bg: ['#ffc2e1', '#fff2f9'], fill: '#c4589c', rim: '#6d1f52', side: ['#a3437f', '#b14d8b'], grass: ['#ff79b9', '#ffb8db'], green: ['#59d39a', '#a9f3cd'], rock: ['#8455c4', '#b996ea'], sand: ['#f5cb78', '#ffe8b3'], ice: ['#93e3ff', '#e6fbff'], spring: ['#7b1fa2', '#d17bff'], sticky: ['#5fa313', '#b9ec4a'], water: ['#5fc9f5', '#2a7cc0'], flag: '#ffd23f' },
-    space: { bg: ['#171c42', '#323a78'], fill: '#565d92', rim: '#1b1e3d', side: ['#454b7c', '#4d5486'], grass: ['#38c3d6', '#9feaf4'], green: ['#4ccf79', '#a2f1bb'], rock: ['#7c81ad', '#aeb2df'], sand: ['#d4b56c', '#f0dc9f'], ice: ['#8bd9f7', '#e3f8ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#3f9df0', '#1b4fa0'], flag: '#ff4d5e' },
-    snow: { bg: ['#9fd3f2', '#eef8ff'], fill: '#7f93a8', rim: '#2c3e52', side: ['#6a7f95', '#74899f'], grass: ['#dfeef9', '#ffffff'], green: ['#58c46a', '#a9ecb2'], rock: ['#5f7186', '#93a5ba'], sand: ['#e9d7a6', '#fbf0cf'], ice: ['#7fd2f4', '#e6fbff'], spring: ['#d81b60', '#ff6fa8'], sticky: ['#5fa313', '#b9ec4a'], water: ['#5cbcef', '#1f5f9e'], flag: '#ff3d55' },
-    lava: { bg: ['#1c0b10', '#5b1a12'], fill: '#3d2a2d', rim: '#0e0607', side: ['#33232a', '#3a282e'], grass: ['#5a4a46', '#8a776d'], green: ['#4caf50', '#93df7f'], rock: ['#4e3a3a', '#7a5d58'], sand: ['#b98a4a', '#e2b874'], ice: ['#77c6e6', '#d6f4ff'], spring: ['#ff6d00', '#ffb347'], sticky: ['#5fa313', '#b9ec4a'], water: ['#ffb02e', '#d1360a'], wave: 'rgba(255,240,170,0.8)', flag: '#ffd23f' },
-    canyon: { bg: ['#ffb37c', '#ffe9c9'], fill: '#c46f3d', rim: '#5e2c12', side: ['#a35a2f', '#b56437'], grass: ['#9fa63b', '#d2ca60'], green: ['#6aac3a', '#a8dc6a'], rock: ['#94512f', '#c67c4d'], sand: ['#ebc278', '#fbe4a8'], ice: ['#8fd3f0', '#dff7ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#3cb6c6', '#1c7890'], flag: '#2d7ff9' },
+    meadow: { bg: ['#86d0f7', '#e0f6ff'], fill: '#8d5b35', rim: '#4a2c17', side: ['#6d4428', '#7f5131'], grass: ['#3b9b2e', '#69cb4c'], green: ['#4fba3e', '#9be97b'], rock: ['#6b717f', '#9ea5b1'], sand: ['#d6af59', '#f4db92'], ice: ['#79c9ee', '#ddf6ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#4ab3f1', '#1d64a8'], spin: ['#e8541e', '#ff9a3c'], flag: '#ff4d5e' },
+    candy: { bg: ['#ffc2e1', '#fff2f9'], fill: '#c4589c', rim: '#6d1f52', side: ['#a3437f', '#b14d8b'], grass: ['#ff79b9', '#ffb8db'], green: ['#59d39a', '#a9f3cd'], rock: ['#8455c4', '#b996ea'], sand: ['#f5cb78', '#ffe8b3'], ice: ['#93e3ff', '#e6fbff'], spring: ['#7b1fa2', '#d17bff'], sticky: ['#5fa313', '#b9ec4a'], water: ['#5fc9f5', '#2a7cc0'], spin: ['#5b3cc4', '#9b7bff'], flag: '#ffd23f' },
+    space: { bg: ['#171c42', '#323a78'], fill: '#565d92', rim: '#1b1e3d', side: ['#454b7c', '#4d5486'], grass: ['#38c3d6', '#9feaf4'], green: ['#4ccf79', '#a2f1bb'], rock: ['#7c81ad', '#aeb2df'], sand: ['#d4b56c', '#f0dc9f'], ice: ['#8bd9f7', '#e3f8ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#3f9df0', '#1b4fa0'], spin: ['#e0457b', '#ff8fb8'], flag: '#ff4d5e' },
+    snow: { bg: ['#9fd3f2', '#eef8ff'], fill: '#7f93a8', rim: '#2c3e52', side: ['#6a7f95', '#74899f'], grass: ['#dfeef9', '#ffffff'], green: ['#58c46a', '#a9ecb2'], rock: ['#5f7186', '#93a5ba'], sand: ['#e9d7a6', '#fbf0cf'], ice: ['#7fd2f4', '#e6fbff'], spring: ['#d81b60', '#ff6fa8'], sticky: ['#5fa313', '#b9ec4a'], water: ['#5cbcef', '#1f5f9e'], spin: ['#d6334f', '#ff7088'], flag: '#ff3d55' },
+    lava: { bg: ['#1c0b10', '#5b1a12'], fill: '#3d2a2d', rim: '#0e0607', side: ['#33232a', '#3a282e'], grass: ['#5a4a46', '#8a776d'], green: ['#4caf50', '#93df7f'], rock: ['#4e3a3a', '#7a5d58'], sand: ['#b98a4a', '#e2b874'], ice: ['#77c6e6', '#d6f4ff'], spring: ['#ff6d00', '#ffb347'], sticky: ['#5fa313', '#b9ec4a'], water: ['#ffb02e', '#d1360a'], wave: 'rgba(255,240,170,0.8)', spin: ['#d9a21b', '#ffe066'], flag: '#ffd23f' },
+    canyon: { bg: ['#ffb37c', '#ffe9c9'], fill: '#c46f3d', rim: '#5e2c12', side: ['#a35a2f', '#b56437'], grass: ['#9fa63b', '#d2ca60'], green: ['#6aac3a', '#a8dc6a'], rock: ['#94512f', '#c67c4d'], sand: ['#ebc278', '#fbe4a8'], ice: ['#8fd3f0', '#dff7ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#3cb6c6', '#1c7890'], spin: ['#2f6fd6', '#6aa8ff'], flag: '#2d7ff9' },
   };
   const BANDS = { side: [12, 5], rock: [20, 10], grass: [28, 15], ice: [26, 14], green: [28, 15], spring: [22, 12], sand: [36, 26], sticky: [30, 20] };
   const BAND_ORDER = ['side', 'rock', 'grass', 'ice', 'green', 'spring', 'sand', 'sticky'];
@@ -3564,7 +3723,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // shot starts the moment they let go and reaches the host in time to start on the same tick there.
   // Each snapshot is replayed forward with the shots that came after it, and small corrections are
   // eased in on screen instead of jumping.
-  const BUILD = '526ac2ba3c';
+  const BUILD = '000d27ff94';
   const SEAT_COLORS = ['#ffd23f', '#ff5d73', '#4cc9f0', '#b388ff'];
   const SNAP_EVERY = 1, SYNC_EVERY = 4, BOT_AFTER = 6; // the physics is bit-for-bit deterministic (only + − × ÷ and sqrt), so snapshots are a safety net
   const Online = {
@@ -4212,6 +4371,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     x.fillStyle = TH.flag; x.beginPath(); x.moveTo(C.cupX, C.cupY - 90); x.lineTo(C.cupX + 46, C.cupY - 74); x.lineTo(C.cupX, C.cupY - 58); x.closePath(); x.fill();
     x.fillStyle = '#fff'; x.beginPath(); x.arc(C.tee.x, C.tee.y - 12, 12, 0, TAU); x.fill();
     C.portals.forEach((q, i) => { x.strokeStyle = PORTAL_COL[i % PORTAL_COL.length]; x.lineWidth = 12; for (const [px, py] of [[q.ix, q.iy], [q.ox, q.oy]]) { x.beginPath(); x.ellipse(px, py, 20, 26, 0, 0, TAU); x.stroke(); } });
+    if (C.spinners.length) drawSpinners(x, C, TH, 0);
   }
 
   // ------------------------------------------------------------ events from the world
@@ -4311,8 +4471,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     const a = G.aim, k = bp.k, sp = S.powerToSpeed(power, kind, me), vx = a.ux * sp, vy = a.uy * sp;
     G.aimPath.length = 0; G.aimL.length = 0; G.aimR.length = 0;
     const v = S.launchVel(me, vx, vy, kind, 0), l = S.launchVel(me, vx, vy, kind, -1), r = S.launchVel(me, vx, vy, kind, 1);
-    const oL = { path: G.aimL, stopAtLand: true }, oR = { path: G.aimR, stopAtLand: true };
-    G.aimRes = S.probe(C, me.x, me.y, v[0] * k, v[1] * k, bp, AIM_T, { path: G.aimPath, stopAtLand: true });
+    const t0 = G.world.tick * S.DT; // spinners: the forecast is for a shot leaving now
+    const oL = { path: G.aimL, stopAtLand: true, t0 }, oR = { path: G.aimR, stopAtLand: true, t0 };
+    G.aimRes = S.probe(C, me.x, me.y, v[0] * k, v[1] * k, bp, AIM_T, { path: G.aimPath, stopAtLand: true, t0 });
     G.aimResL = S.probe(C, me.x, me.y, l[0] * k, l[1] * k, bp, AIM_T, oL);
     G.aimResR = S.probe(C, me.x, me.y, r[0] * k, r[1] * k, bp, AIM_T, oR);
     G.aimLD = oL.cut ? G.aimL.slice(0, oL.cut) : G.aimL.slice();
@@ -4333,7 +4494,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       a.cap = 1; a.power = a.raw;
       const sp = S.powerToSpeed(a.power, kind, me), v = S.launchVel(me, a.ux * sp, a.uy * sp, kind, 0);
       a.vx = a.ux * sp; a.vy = a.uy * sp; a.dir = v[0] >= 0 ? 1 : -1;
-      G.aimRes = S.probe(C, me.x, me.y, v[0] * k, v[1] * k, bp, 0.45, { path: G.aimPath });
+      G.aimRes = S.probe(C, me.x, me.y, v[0] * k, v[1] * k, bp, 0.45, { path: G.aimPath, t0: w.tick * S.DT });
       return;
     }
     // Power is exactly what you pull, at every angle: the same pull is the same launch speed whichever
@@ -4771,8 +4932,45 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       } else if (d.look === 'roof') {
         x.fillStyle = '#c62c25'; x.fillRect(d.x0, d.y0, w, h);
         x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(d.x0, d.y0, w * 0.4, h);
+      } else if (d.look === 'mill') { // whitewashed mill: stone courses, a door and a window
+        x.fillStyle = '#e8e2d6'; x.fillRect(d.x0, d.y0, w, h);
+        x.strokeStyle = 'rgba(90,70,50,0.18)'; x.lineWidth = 2;
+        for (let yy = d.y0 + 14; yy < d.y1; yy += 14) { x.beginPath(); x.moveTo(d.x0, yy); x.lineTo(d.x1, yy); x.stroke(); }
+        const cx = (d.x0 + d.x1) / 2, dw = w * 0.22, dh = h * 0.42;
+        x.fillStyle = '#5a3a22'; x.beginPath(); x.moveTo(cx - dw / 2, d.y1); x.lineTo(cx - dw / 2, d.y1 - dh + dw / 2); x.arc(cx, d.y1 - dh + dw / 2, dw / 2, Math.PI, 0); x.lineTo(cx + dw / 2, d.y1); x.closePath(); x.fill();
+        x.fillStyle = '#34495e'; x.fillRect(cx - w * 0.07, d.y0 + h * 0.18, w * 0.14, w * 0.14);
+        x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(d.x0 + w * 0.7, d.y0, w * 0.3, h);
       }
       x.restore();
+    }
+  }
+  // spinning arms: a dark edge, the theme's colour, a light streak, and a bolted hub
+  function drawSpinners(x, C, TH, tm) {
+    const col = TH.spin || THEME.meadow.spin;
+    x.lineCap = 'round';
+    for (const sp of C.spinners) {
+      const a = sp.a0 + sp.w * tm, ends = [];
+      for (let k = 0; k < sp.n; k++) { const b = a + (TAU * k) / sp.n; ends.push(sp.x + Math.cos(b) * sp.len, sp.y + Math.sin(b) * sp.len); }
+      const arms = (wd, st) => { x.strokeStyle = st; x.lineWidth = wd; x.beginPath(); for (let i = 0; i < ends.length; i += 2) { x.moveTo(sp.x, sp.y); x.lineTo(ends[i], ends[i + 1]); } x.stroke(); };
+      arms(sp.hw * 2 + 4, 'rgba(20,14,10,0.85)');
+      if (sp.style === 'wood') { // windmill sails: timber with cross slats
+        arms(sp.hw * 2 - 1, '#9a6534');
+        x.strokeStyle = '#d9a86a'; x.lineWidth = 2; x.beginPath();
+        for (let i = 0; i < ends.length; i += 2) {
+          const ux = (ends[i] - sp.x) / sp.len, uy = (ends[i + 1] - sp.y) / sp.len;
+          for (let r = sp.hub + 8; r < sp.len - 2; r += 11) { const mx = sp.x + ux * r, my = sp.y + uy * r; x.moveTo(mx - uy * (sp.hw - 2), my + ux * (sp.hw - 2)); x.lineTo(mx + uy * (sp.hw - 2), my - ux * (sp.hw - 2)); }
+        }
+        x.stroke();
+        x.fillStyle = 'rgba(20,14,10,0.9)'; x.beginPath(); x.arc(sp.x, sp.y, sp.hub + 4, 0, TAU); x.fill();
+        x.fillStyle = '#6b4423'; x.beginPath(); x.arc(sp.x, sp.y, sp.hub + 1, 0, TAU); x.fill();
+        x.fillStyle = '#c8935a'; x.beginPath(); x.arc(sp.x, sp.y, sp.hub * 0.4, 0, TAU); x.fill();
+        continue;
+      }
+      arms(sp.hw * 2 - 1, col[0]);
+      arms(sp.hw * 0.8, col[1]);
+      x.fillStyle = 'rgba(20,14,10,0.9)'; x.beginPath(); x.arc(sp.x, sp.y, sp.hub + 2, 0, TAU); x.fill();
+      x.fillStyle = '#d9dde3'; x.beginPath(); x.arc(sp.x, sp.y, sp.hub - 1, 0, TAU); x.fill();
+      x.fillStyle = '#5b6470'; x.beginPath(); x.arc(sp.x, sp.y, sp.hub * 0.38, 0, TAU); x.fill();
     }
   }
   // the lamp's beam turning round: long when it points along the coast, gone when it faces you
@@ -4827,6 +5025,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     drawWater(TH, rc);
     drawTerrain(TH, rc);
     drawBeams(rc);
+    if (C.spinners.length) drawSpinners(ctx, C, TH, G.world.tick * S.DT);
     drawCup(C, TH);
     drawPortals(C);
     drawTrails(w);
