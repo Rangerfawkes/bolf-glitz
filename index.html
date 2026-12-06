@@ -711,6 +711,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     CD_SCALE: 1,          // multiplies every golfer's cooldown (tuning)
     AIM_SCALE: 1,         // multiplies every golfer's aim range (tuning)
     TIME_LIMIT: 150,
+    PORTAL_R: 24,         // a ball whose centre comes this close to a portal's mouth goes through
+    PORTAL_CD: 0.6,       // seconds before the same ball can use a portal again
     SHOOT_CLOCK: 15,      // tie-break: seconds to take your one shot
     SHOOT_MAX: 40,        // tie-break: hard stop, whatever is still rolling
     CUP_W: 26,
@@ -803,9 +805,13 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // (everything outside it is solid). "solids" = shapes inside it, or floating in an open level.
   // Open levels have invisible side and top borders and a bottomless drop.
   // round = corner radius in grid units. zones = [material, x0, x1] on upward-facing edges.
-  const THEMES = ['meadow', 'candy', 'space', 'canyon'];
+  // look = how a solid is painted (drawing only): 'stripes' (lighthouse), 'glass' (lamp room, with a beam), 'roof'.
+  // fans = [x0, y0, x1, y1, ax, ay]: air that pushes balls inside the box (ax, ay in multiples of gravity).
+  // portals = [inX, inY, outX, outY]: a ball entering the mouth comes out at the exit, same velocity.
+  const THEMES = ['meadow', 'candy', 'space', 'canyon', 'snow', 'lava'];
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   const S2 = Math.SQRT1_2;
+  const diamond = (cx, cy, r) => [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
   function xShape(cx, cy, a, w) {
     // an X made of two crossing bars, as one polygon (no trig: 45 degrees via sqrt(1/2))
     const P = [[w, a], [w, w], [a, w], [a, -w], [w, -w], [w, -a], [-w, -a], [-w, -w], [-a, -w], [-a, w], [-w, w], [-w, a]];
@@ -1044,6 +1050,248 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       water: [rect(12, 13.6, 18, 16.4)],
       sticky: [[18.1, 7.9, 20.5, 12.6]],
     },
+    // ---- the second eighteen
+    {
+      // roll into a pink pad and it pops you up and over the fence; the bouncy back wall saves long ones
+      name: 'Trampolines', w: 30, h: 16, theme: 'candy', round: 0.4,
+      tee: [3, 10], cup: [25.5, 12.6],
+      outline: [[1, 1], [29, 1], [29, 15], [1, 15]],
+      solids: [
+        { p: [[0, 10], [7.4, 10], [7.4, 12.6], [30, 12.6], [30, 16], [0, 16]], round: 0.25, zones: [['spring', 9.2, 11.8], ['spring', 16.6, 18.8]] },
+        { p: rect(12.8, 8.2, 13.8, 13), mat: 'rock', round: 0.2 },
+        { p: rect(19.8, 7.6, 20.8, 13), mat: 'rock', round: 0.2 },
+        { p: rect(23.5, 8.4, 30, 9.4), round: 0.2 },
+        { p: rect(28.4, 9.4, 30, 12.7), mat: 'spring', round: 0 },
+      ],
+    },
+    {
+      // a tailwind blows along the top of the tunnel and a headwind along the bottom: pick your lane
+      name: 'Wind Tunnel', w: 34, h: 14, theme: 'space', round: 0.4,
+      tee: [3, 9], cup: [30, 10.6],
+      outline: [[1, 1], [33, 1], [33, 13], [1, 13]],
+      solids: [
+        { p: rect(0, 9, 6, 14) },
+        { p: rect(6, 10.6, 12, 14) },
+        { p: rect(16, 10.6, 22, 14) },
+        { p: rect(26, 10.6, 34, 14) },
+        { p: rect(14, 0, 15, 3.4), mat: 'rock', round: 0.2 },
+        { p: rect(24, 0, 25, 3), mat: 'rock', round: 0.2 },
+      ],
+      water: [rect(12, 11.2, 16, 13.4), rect(22, 11.2, 26, 13.4)],
+      fans: [[6, 3.2, 30, 6.6, 1.0, 0], [6, 6.6, 30, 9.8, -0.45, 0]],
+    },
+    {
+      // too wide to carry, but warm air rises out of the gorge: fall in and it lifts you to the far side
+      name: 'Updraft Gorge', w: 30, h: 20, theme: 'canyon', round: 0.3,
+      tee: [3, 8], cup: [25.5, 10.2],
+      solids: [
+        { p: [[0, 8], [10.6, 8], [11.4, 9.2], [11, 13], [11.6, 20.5], [0, 20.5]] },
+        { p: [[18.4, 10.2], [30, 10.2], [30, 20.5], [18.8, 20.5], [18, 15], [18.6, 12]], zones: [['sand', 19, 21.4]] },
+        { p: [[13.6, 3.2], [16.4, 2.8], [17, 4.2], [14.4, 4.8]], mat: 'rock' },
+      ],
+      fans: [[11.6, 6.4, 18.2, 21, 0.3, -2.1]],
+    },
+    {
+      // the cup is locked in a vault: the only way in is the portal over the pool
+      name: 'Portal Vault', w: 28, h: 18, theme: 'space', round: 0.4,
+      tee: [3, 12.6], cup: [23, 13.4],
+      outline: [[1, 1], [27, 1], [27, 17], [1, 17]],
+      solids: [
+        { p: rect(0, 12.6, 11.6, 18) },
+        { p: rect(13.6, 12, 15, 18), mat: 'rock', round: 0.2 },
+        { p: rect(17, 5.4, 18.2, 18), mat: 'rock', round: 0 },
+        { p: rect(17, 5.4, 28, 6.6), mat: 'rock', round: 0 },
+        { p: rect(18.2, 13.4, 28, 18), round: 0 },
+      ],
+      water: [rect(11.6, 13.8, 17, 17.4)],
+      portals: [[13.2, 9.8, 21.4, 9.2]],
+    },
+    {
+      // drop in from the top and let the bumpers decide
+      name: 'Pinball', w: 20, h: 26, theme: 'candy', round: 0.4,
+      tee: [3.4, 5], cup: [10, 24],
+      outline: [[1, 1], [19, 1], [19, 25], [1, 25]],
+      solids: [
+        { p: rect(0, 5, 7.6, 6.2) },
+        { p: diamond(11.5, 8.4, 0.85), mat: 'spring', round: 0.12 },
+        { p: diamond(6, 11.6, 0.85), mat: 'spring', round: 0.12 },
+        { p: diamond(14.6, 12.2, 0.85), mat: 'spring', round: 0.12 },
+        { p: diamond(10, 15.4, 0.85), mat: 'spring', round: 0.12 },
+        { p: diamond(4.4, 17.8, 0.85), mat: 'spring', round: 0.12 },
+        { p: diamond(15.6, 17.6, 0.85), mat: 'spring', round: 0.12 },
+        { p: [[1, 14.6], [2.8, 14.6], [1, 18]], mat: 'spring', round: 0.1 },
+        { p: [[19, 14.6], [17.2, 14.6], [19, 18]], mat: 'spring', round: 0.1 },
+        { p: [[0, 20.4], [6.6, 22.8], [6.6, 24.2], [0, 21.8]], round: 0.2 },
+        { p: [[20, 20.4], [13.4, 22.8], [13.4, 24.2], [20, 21.8]], round: 0.2 },
+        { p: rect(0, 24, 20, 26), round: 0 },
+      ],
+    },
+    {
+      // the cup sits in the crater; miss and it's the lava
+      name: 'Volcano', w: 34, h: 22, theme: 'lava', round: 0.25,
+      tee: [2.8, 16], cup: [18.9, 14],
+      solids: [
+        { p: [[0, 16], [5.6, 16], [6.4, 17.4], [4.4, 19.6], [2, 18.8], [0, 19.2]] },
+        { p: [[7.4, 22.5], [10.4, 18.4], [10.4, 17], [13, 17], [15.4, 13.4], [16.4, 12], [17.4, 12], [18, 14], [19.8, 14], [20.4, 12], [21.4, 12], [22.4, 13.4], [24.8, 17], [27.4, 17], [27.4, 18.4], [30.6, 22.5]],
+          mat: 'rock', zones: [['grass', 10.4, 13], ['grass', 24.8, 27.4]] },
+      ],
+      water: [rect(4.8, 20.6, 33, 23)],
+    },
+    {
+      // let the ice do the work: down the run, off the kicker, over the gap
+      name: 'Ski Jump', w: 36, h: 20, theme: 'snow', round: 0.25,
+      tee: [2, 4.6], cup: [32, 15.2],
+      solids: [
+        { p: [[0, 4.6], [4, 4.6], [12.6, 12], [15, 12.4], [16.6, 11.4], [16.8, 20.5], [0, 20.5]], zones: [['ice', 4, 15.2]] },
+        { p: [[22.4, 13.2], [25.6, 14.6], [30, 15.2], [36, 15.2], [36, 20.5], [22.8, 20.5]], zones: [['sand', 22.4, 25.4]] },
+      ],
+    },
+    {
+      // hop the stones across the lake; the sandy ones are kinder
+      name: 'Stepping Stones', w: 32, h: 16, theme: 'meadow', round: 0.15,
+      tee: [2.6, 9], cup: [28.6, 9.8],
+      outline: [[1, 1], [31, 1], [31, 15], [1, 15]],
+      solids: [
+        { p: rect(0, 9, 5.2, 16), round: 0.3 },
+        { p: rect(8.2, 10.4, 9.8, 16), zones: [['sand', 8.2, 9.8]] },
+        { p: rect(12.6, 9.6, 14, 16), mat: 'rock', zones: [['grass', 12.6, 14]] },
+        { p: rect(16.8, 10.6, 18.4, 16), zones: [['sand', 16.8, 18.4]] },
+        { p: rect(21, 9.4, 22.4, 16), mat: 'rock', zones: [['grass', 21, 22.4]] },
+        { p: rect(25.6, 9.8, 32, 16), round: 0.3 },
+      ],
+      water: [rect(5.2, 11.6, 25.6, 15.4)],
+    },
+    {
+      // everything slides to the bottom: it's a putting fight in the basin
+      name: 'The Funnel', w: 30, h: 22, theme: 'candy', round: 0.3,
+      tee: [3, 5], cup: [15, 19.4],
+      solids: [
+        { p: [[0, 5], [6.4, 5], [7, 6.2], [4.6, 7.4], [1.6, 7], [0, 7.2]] },
+        { p: [[2, 10], [3.4, 9.4], [13.2, 18.2], [13.2, 22.5], [2, 22.5]], zones: [['ice', 3.4, 13.2], ['sand', 7.4, 8.6]] },
+        { p: [[28, 10], [26.6, 9.4], [16.8, 18.2], [16.8, 22.5], [28, 22.5]], zones: [['ice', 16.8, 26.6], ['sand', 21.4, 22.6]] },
+        { p: rect(13.2, 19.4, 16.8, 22.5), round: 0 },
+        { p: [[14.2, 7], [15.8, 7], [15, 9.6]], mat: 'rock', round: 0.15 },
+      ],
+    },
+    {
+      // too high to lob: stick to the goo on the ceiling, then shoot through the window
+      name: 'Bat Cave', w: 28, h: 10, theme: 'space', round: 0.3,
+      tee: [3, 7], cup: [24.6, 7],
+      outline: [[1, 2], [27, 2], [27, 9], [1, 9]],
+      solids: [
+        { p: rect(0, 7, 19, 10) },
+        { p: rect(21.6, 7, 28, 10) },
+        { p: rect(12.6, 4, 14.4, 10), mat: 'rock', round: 0.2 },
+        { p: [[16.6, 1], [18.2, 1], [17.4, 4.4]], mat: 'rock', round: 0.2 },
+        { p: [[20.4, 1], [21.8, 1], [21.1, 3.8]], mat: 'rock', round: 0.2 },
+      ],
+      water: [rect(19, 7.6, 21.6, 9.4)],
+      sticky: [[2.6, 1.4, 12.6, 2.6]],
+    },
+    {
+      // low gravity: everything floats and flies twice as far
+      name: 'Moon Base', w: 40, h: 22, theme: 'space', round: 0.3,
+      tee: [3, 14], cup: [27.5, 16],
+      solids: [
+        { p: [[0, 14], [6, 14], [8, 15.6], [10.4, 15.6], [12.4, 14], [15.4, 13], [17.4, 10.6], [19.6, 10.6], [21.6, 13], [24, 14], [25.6, 16], [29.4, 16], [31, 14], [36, 14], [40, 13.4], [40, 22.5], [0, 22.5]],
+          mat: 'rock', zones: [['grass', 0, 6], ['grass', 25.6, 29.4], ['grass', 31, 40]] },
+        { p: [[12.6, 5.4], [14.8, 4.6], [16, 6], [14, 7.2]], mat: 'rock' },
+        { p: [[24.4, 5.8], [27, 5], [27.8, 6.6], [25.4, 7.6]], mat: 'rock' },
+        { p: [[33, 8], [34.6, 7.6], [35, 9], [33.4, 9.4]], mat: 'rock' },
+      ],
+      fans: [[-4, -6, 44, 26, 0, -0.45]],
+    },
+    {
+      // the cup is twelve floors up: roll into the lift shaft and ride the air
+      name: 'Elevator', w: 22, h: 26, theme: 'meadow', round: 0.3,
+      tee: [4, 21], cup: [18, 9],
+      outline: [[1, 1], [21, 1], [21, 25], [1, 25]],
+      solids: [
+        { p: rect(0, 21, 15, 26) },
+        { p: rect(20.6, 21, 22, 26) },
+        { p: rect(9, 6, 10, 19), mat: 'rock', round: 0.2 },
+        { p: [[12.6, 9], [22, 9], [22, 10.4], [13.6, 10.4], [13.6, 19], [12.6, 19]], round: 0.2 },
+      ],
+      water: [rect(15, 21.6, 20.6, 24.8)],
+      fans: [[10, 3, 12.6, 21, 0.12, -2.4], [10, 2, 17, 9, 0.7, -0.2]],
+    },
+    {
+      // climb the canopies; the cup is on the tallest tree
+      name: 'Treetops', w: 32, h: 22, theme: 'meadow', round: 0.5,
+      tee: [3, 16], cup: [24.7, 5.6],
+      solids: [
+        { p: [[0, 16], [6, 16], [7.6, 17.6], [7, 22.5], [0, 22.5]], round: 0.3 },
+        { p: rect(10.2, 13, 11.2, 22.5), mat: 'rock', round: 0.1 },
+        { p: [[7.2, 13.2], [8.4, 11.6], [13, 11.6], [14.2, 13.2], [12.4, 14.4], [9, 14.4]], round: 0.3 },
+        { p: rect(16.6, 9.6, 17.6, 22.5), mat: 'rock', round: 0.1 },
+        { p: [[13.8, 9.8], [14.8, 8.2], [19.4, 8.2], [20.4, 9.8], [18.8, 11], [15.4, 11]], round: 0.3 },
+        { p: rect(24.2, 7, 25.2, 22.5), mat: 'rock', round: 0.1 },
+        { p: [[21, 7.2], [22.2, 5.6], [27.4, 5.6], [28.6, 7.2], [27, 8.4], [22.6, 8.4]], round: 0.3 },
+      ],
+    },
+    {
+      // slippery all the way: rough patches and the boards are the only brakes
+      name: 'Ice Rink', w: 32, h: 14, theme: 'snow', round: 0.3,
+      tee: [3, 10], cup: [19, 10],
+      outline: [[1, 1], [31, 1], [31, 13], [1, 13]],
+      solids: [
+        { p: rect(0, 10, 32, 14), zones: [['ice', 5.4, 8.8], ['ice', 10.6, 24.4], ['ice', 26.2, 29.6]] },
+        { p: rect(0, 6.6, 1.6, 10.4), mat: 'spring', round: 0 },
+        { p: rect(30.4, 6.6, 32, 10.4), mat: 'spring', round: 0 },
+        { p: rect(9, 8.8, 10.4, 10.4), mat: 'rock', round: 0.3 },
+        { p: rect(24.6, 8.8, 26, 10.4), mat: 'rock', round: 0.3 },
+      ],
+    },
+    {
+      // ride the hills; keep enough speed to clear the pools in the dips
+      name: 'Rollercoaster', w: 40, h: 18, theme: 'canyon', round: 0.3,
+      tee: [2, 8], cup: [35.5, 14.6],
+      outline: [[1, 1], [39, 1], [39, 17], [1, 17]],
+      solids: [
+        { p: [[0, 8], [4, 8], [6, 9.6], [8, 12.4], [10, 14.2], [10.9, 15.4], [12.5, 15.4], [13.4, 14.2], [14.6, 13.2], [16, 11.6], [17.4, 10.8], [18.8, 11.6], [20.6, 13.6], [22.4, 14.6], [24, 14.2], [25.6, 13], [27, 12.2], [28.4, 13], [30, 14.2], [32, 14.6], [40, 14.6], [40, 18], [0, 18]] },
+        { p: rect(15.2, 6.8, 19.6, 7.8), mat: 'rock', round: 0.3 },
+      ],
+      water: [rect(10.9, 14.9, 12.5, 15.8)],
+    },
+    {
+      // three portals, three fates: one by the cup, one into the pool, one a step closer
+      name: 'Portal Roulette', w: 30, h: 18, theme: 'candy', round: 0.4,
+      tee: [3, 13], cup: [26.5, 13.6],
+      outline: [[1, 1], [29, 1], [29, 17], [1, 17]],
+      solids: [
+        { p: rect(0, 13, 13, 18) },
+        { p: rect(14, 0, 15.4, 18), mat: 'rock', round: 0 },
+        { p: rect(15.4, 13.6, 20, 18) },
+        { p: rect(23.4, 13.6, 30, 18) },
+      ],
+      water: [rect(20, 14.2, 23.4, 17.4)],
+      portals: [[11.6, 7.6, 25.6, 9.2], [11.6, 9.6, 21.7, 10.6], [11.6, 11.6, 17.6, 11.6]],
+    },
+    {
+      // lob across the sea onto the lighthouse gallery: the lamp room stops a long one, a short one drops
+      // to the rocks at the foot, and anything over the top goes in the sea and back to where you hit it
+      name: 'Lighthouse', w: 28, h: 24, theme: 'meadow', round: 0.2,
+      tee: [3, 17], cup: [14.8, 12.4],
+      solids: [
+        { p: [[0, 17], [7.6, 17], [9.2, 18.6], [8.8, 20.8], [0, 20.8]], round: 0.3 },
+        { p: [[9.8, 20.8], [11, 16.8], [19, 16.8], [21.2, 20.8]], mat: 'rock', zones: [['grass', 11, 13]] },
+        { p: [[13, 16.9], [13.6, 12.4], [18.4, 12.4], [19, 16.9]], mat: 'rock', round: 0, zones: [['grass', 13.6, 18.4]], look: 'stripes' },
+        { p: rect(16, 10, 18.4, 12.4), mat: 'rock', round: 0, look: 'glass' },
+        { p: [[15.8, 10], [18.6, 10], [17.2, 8.6]], mat: 'rock', round: 0, look: 'roof' },
+      ],
+      water: [rect(0, 20.2, 28, 25.4)],
+    },
+    {
+      // the top bulb funnels you through the neck; the bottom is all sand except the green
+      name: 'Hourglass', w: 22, h: 26, theme: 'canyon', round: 0.5,
+      tee: [3, 5], cup: [16.2, 21.6],
+      outline: [[1, 1], [21, 1], [21, 6], [13, 12.4], [13, 13.6], [21, 20], [21, 25], [1, 25], [1, 20], [9, 13.6], [9, 12.4], [1, 6]],
+      solids: [
+        { p: rect(0, 5, 6.4, 6.2) },
+        { p: diamond(11, 13, 0.8), mat: 'rock', round: 0.1 },
+        { p: rect(0, 21.6, 22, 26), zones: [['sand', 0, 6.4], ['sand', 8.6, 13.4]], round: 0 },
+      ],
+    },
   ];
 
   function polyArea(p) {
@@ -1070,6 +1318,23 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         out.push(u * u * ax + 2 * u * t * vx + t * t * bx, u * u * ay + 2 * u * t * vy + t * t * by);
       }
       out.push(bx, by);
+    }
+    return out;
+  }
+  // a zone covers exactly [x0, x1]: top edges get a corner at each zone end, so the material starts
+  // and stops where the zone says (before, a whole edge took a zone's material if its midpoint was in it)
+  function splitAtZones(p, zones) {
+    const xs = [];
+    for (const z of zones) xs.push(z[1] * T, z[2] * T);
+    xs.sort((u, v) => u - v);
+    const out = [], n = p.length / 2;
+    for (let i = 0; i < n; i++) {
+      const ax = p[i * 2], ay = p[i * 2 + 1], bx = p[((i + 1) % n) * 2], by = p[((i + 1) % n) * 2 + 1];
+      out.push(ax, ay);
+      if (bx - ax < 2) continue;
+      const l = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+      if (-(bx - ax) / l >= -0.45) continue;
+      for (const x of xs) if (x > ax + 1 && x < bx - 1) out.push(x, ay + ((by - ay) * (x - ax)) / (bx - ax));
     }
     return out;
   }
@@ -1100,12 +1365,13 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     const polys = [];
     if (L.outline) polys.push({ p: flat(L.outline), kind: 'outline', mat: 0, round: L.round || 0, zones: [] });
     for (const s of L.solids) {
-      polys.push({ p: flat(s.p), kind: 'solid', mat: MAT_ID[s.mat || 'grass'], round: s.round !== undefined ? s.round : L.round || 0, zones: (s.zones || []).map(mzone) });
+      polys.push({ p: flat(s.p), kind: 'solid', mat: MAT_ID[s.mat || 'grass'], round: s.round !== undefined ? s.round : L.round || 0, zones: (s.zones || []).map(mzone), look: s.look || null });
     }
     for (const q of polys) {
       const a = polyArea(q.p);
       if ((q.kind === 'solid' && a < 0) || (q.kind === 'outline' && a > 0)) q.p = reversePts(q.p);
       if (q.round > 0) q.p = roundPoly(q.p, q.round * T);
+      if (q.zones.length) q.p = splitAtZones(q.p, q.zones);
       const n = q.p.length / 2;
       q.m = new Array(n);
       for (let i = 0; i < n; i++) {
@@ -1195,6 +1461,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       }
     }
 
+    // air that pushes (fans, updrafts, low gravity) and one-way portals
+    const fans = (L.fans || []).map(f => { const x0 = mx(f[0]), x1 = mx(f[2]); return { x0: Math.min(x0, x1), y0: f[1] * T, x1: Math.max(x0, x1), y1: f[3] * T, ax: mirror ? -f[4] : f[4], ay: f[5] }; });
+    const portals = (L.portals || []).map(q => ({ ix: mx(q[0]), iy: q[1] * T, ox: mx(q[2]), oy: q[3] * T }));
     const water = (L.water || []).map(w => {
       let p = flat(w);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -1223,8 +1492,20 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       const push = v => { heap.push(v); let k = heap.length - 1; while (k > 0) { const pk = (k - 1) >> 1; if (dist[heap[pk]] <= dist[heap[k]]) break; const t = heap[pk]; heap[pk] = heap[k]; heap[k] = t; k = pk; } };
       const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && dist[heap[l]] < dist[heap[m]]) m = l; if (r < heap.length && dist[heap[r]] < dist[heap[m]]) m = r; if (m === k) break; const t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m; } } return top; };
       const D2 = NS * Math.SQRT2;
+      // portals: reaching the exit is as good as reaching the mouth (the search runs out from the cup)
+      const links = new Map(), cell = (x, y) => Math.min(ny - 1, Math.max(0, Math.floor(y / NS))) * nx + Math.min(nx - 1, Math.max(0, Math.floor(x / NS)));
+      for (const q of portals) {
+        const e = cell(q.ox, q.oy), mouth = [];
+        for (let j = Math.floor((q.iy - CFG.PORTAL_R) / NS); j <= Math.floor((q.iy + CFG.PORTAL_R) / NS); j++)
+          for (let i = Math.floor((q.ix - CFG.PORTAL_R) / NS); i <= Math.floor((q.ix + CFG.PORTAL_R) / NS); i++)
+            if (i >= 0 && j >= 0 && i < nx && j < ny && open[j * nx + i]) mouth.push(j * nx + i);
+        if (!links.has(e)) links.set(e, []);
+        links.get(e).push(...mouth);
+      }
       while (heap.length) {
         const v = pop(), vi = v % nx, vj = (v / nx) | 0, dv = dist[v];
+        const lk = links.get(v);
+        if (lk) for (const u of lk) { const nd = dv + NS; if (nd < dist[u]) { dist[u] = nd; push(u); } }
         for (let dj = -1; dj <= 1; dj++) {
           for (let di = -1; di <= 1; di++) {
             if (!di && !dj) continue;
@@ -1257,7 +1538,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
 
     return {
       seed: spec.seed >>> 0, level: li, mirror, name: L.name, theme, W, H, TOP, BOT, open: !outline,
-      polys: polys.map(q => ({ p: q.p, m: q.m, kind: q.kind })), water,
+      polys: polys.map(q => (q.look ? { p: q.p, m: q.m, kind: q.kind, look: q.look } : { p: q.p, m: q.m, kind: q.kind })), water, fans, portals,
       segs: Float64Array.from(segs), nSeg, grid, tee, starts,
       cupX, cupY, cupL: cupX - CW / 2, cupR: cupX + CW / 2, distAt, nav: { NS, nx, ny, dist },
       shootout: tb && Array.isArray(spec.shootout) ? spec.shootout.filter(v => v === (v | 0) && v >= 0 && v < 4) : null,
@@ -1316,14 +1597,37 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   function integrate(b, h, C) {
     if (b.sg > 0) b.sg -= h; // stick grace: just shot or just knocked loose
     b.vy += b.gk * h;
+    b.fan = false;
+    if (C.fans.length) {
+      const g = b.gk < 0 ? -b.gk : b.gk; // pushes scale with the ball's own gravity (the speed stat)
+      for (let i = 0; i < C.fans.length; i++) {
+        const f = C.fans[i];
+        if (b.x > f.x0 && b.x < f.x1 && b.y > f.y0 && b.y < f.y1) { b.vx += f.ax * g * h; b.vy += f.ay * g * h; b.fan = true; }
+      }
+    }
     let k = 1 - b.dk * h;
     if (b.gnd && b.vx * b.vx + b.vy * b.vy < 1600) k -= 1.5 * h; // slow rolling settles instead of rocking in a dip
     b.vx *= k; b.vy *= k;
     b.x += b.vx * h; b.y += b.vy * h;
     const fl = collide(b, C);
     cupLid(b, C);
+    if (C.portals.length) portal(b, h, C);
     if (!b.gnd) b.f |= FLAG.air;
     return fl;
+  }
+  // through a portal: same velocity, out of the exit. ox/oy move too, so the wall-crossing guard
+  // doesn't mistake the jump for a ball tunnelling through the ground.
+  function portal(b, h, C) {
+    if (b.pc > 0) { b.pc -= h; return; }
+    const R2 = CFG.PORTAL_R * CFG.PORTAL_R;
+    for (let i = 0; i < C.portals.length; i++) {
+      const q = C.portals[i], dx = b.x - q.ix, dy = b.y - q.iy;
+      if (dx * dx + dy * dy >= R2) continue;
+      b.x = q.ox; b.y = q.oy; b.ox = q.ox; b.oy = q.oy;
+      b.pc = CFG.PORTAL_CD; b.tp = (b.tp | 0) + 1; b.gnd = false;
+      b.wx = b.x; b.wy = b.y; b.wT = 0;
+      return;
+    }
   }
   // Like a real putt that's too strong: a ball rolling across the cup faster than CUP_SKIP rides
   // over it. Slow balls drop in, and so does anything falling in steeply from the air.
@@ -1387,7 +1691,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   function restCheck(b, dt) {
     // a ball pinned in a crevice can buzz in place forever: if it hasn't really moved, it's stopped
     const sx = b.x - b.wx, sy = b.y - b.wy;
-    if (sx * sx + sy * sy < 4) { b.wT += dt; if (b.wT > 0.6) return true; } else { b.wx = b.x; b.wy = b.y; b.wT = 0; }
+    if (sx * sx + sy * sy < 4 && !b.fan) { b.wT += dt; if (b.wT > 0.6) return true; } else { b.wx = b.x; b.wy = b.y; b.wT = 0; }
     if (b.gnd && b.vx * b.vx + b.vy * b.vy < REST2) {
       b.restT += dt;
       if (b.restT >= CFG.WEDGE_TIME) return true;
@@ -1437,7 +1741,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // Single-ball forecast with the real physics (shot preview, bot planning). Ignores other balls.
   // (vx, vy) are world velocities, already scaled by bp.k.
   function probe(C, x, y, vx, vy, bp, maxT, opts) {
-    const b = { x, y, vx, vy, f: bp.f, gk: bp.gk, dk: bp.dk, gnd: false, nx: 0, ny: -1, mat: 0, hitV: 0, hitMat: 0, restT: 0, wx: x, wy: y, wT: 0, sg: CFG.SHOT_GRACE };
+    const b = { x, y, vx, vy, f: bp.f, gk: bp.gk, dk: bp.dk, gnd: false, nx: 0, ny: -1, mat: 0, hitV: 0, hitMat: 0, restT: 0, wx: x, wy: y, wT: 0, sg: CFG.SHOT_GRACE, pc: 0, fan: false };
     // stopAtImpact: end at the first bounce off anything. stopAtLand: carry on past walls and ceilings
     // and end where the ball first comes down on ground (opts.cut then marks the first bounce in the path).
     const path = opts && opts.path, stopAtImpact = opts && opts.stopAtImpact, stopAtLand = opts && opts.stopAtLand, box = opts && opts.box;
@@ -1488,7 +1792,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       x: st.x, y: st.y, vx: 0, vy: 0, state: REST, cd: 0, energy: CFG.ENERGY_START,
       splashT: 0, place: 0, finishTime: 0, strokes: 0, seq: 0, sx: st.x, sy: st.y,
       restT: 0, moveT: 0, wx: st.x, wy: st.y, wT: 0, sg: 0, f: 0, gk: CFG.G * kS * kS, dk: CFG.AIR_K * kS, mass: 1,
-      gnd: true, nx: 0, ny: -1, mat: 0, dnf: false, snx: 0, sny: -1, hitV: 0, hitMat: 0,
+      gnd: true, nx: 0, ny: -1, mat: 0, dnf: false, snx: 0, sny: -1, hitV: 0, hitMat: 0, pc: 0, tp: 0, fan: false,
     };
   }
 
@@ -1580,7 +1884,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
           for (const p of P) { p.ox = p.x; p.oy = p.y; } // where every ball started this substep
           for (const p of P) {
             if (p.state !== MOVE) continue;
-            const fl = integrate(p, h, C);
+            const tp0 = p.tp | 0, fl = integrate(p, h, C);
+            if ((p.tp | 0) !== tp0) ev.push({ t: 'portal', pid: p.pid, x: p.x, y: p.y });
             if (fl & 8) { this._settle(p); ev.push({ t: 'stick', pid: p.pid, x: p.x, y: p.y }); continue; }
             if ((fl & 1) && (p.f & FLAG.grenade) && !(p.f & FLAG.boomDone)) this._boom(p);
             if (p.hitV > 70) ev.push({ t: 'hit', pid: p.pid, v: p.hitV, m: p.hitMat, x: p.x, y: p.y });
@@ -1739,7 +2044,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         ff: this.firstFinish, fc: this.finishCount, powers: this.powers.slice(), practice: this.practice,
         p: this.players.map(p => [p.x, p.y, p.vx, p.vy, p.state, p.cd, p.energy, p.splashT, p.place,
           p.finishTime, p.strokes, p.seq, p.sx, p.sy, p.restT, p.moveT, p.f, p.gnd ? 1 : 0, p.nx, p.ny, p.mat,
-          p.dnf ? 1 : 0, p.snx, p.sny, p.gk, p.dk, p.mass, p.wx, p.wy, p.wT, p.knocked ? 1 : 0, p.smat, p.cdTime, p.sg, p.sdq ? 1 : 0, p.sd === undefined ? -1 : p.sd]),
+          p.dnf ? 1 : 0, p.snx, p.sny, p.gk, p.dk, p.mass, p.wx, p.wy, p.wT, p.knocked ? 1 : 0, p.smat, p.cdTime, p.sg, p.sdq ? 1 : 0, p.sd === undefined ? -1 : p.sd, p.pc || 0]),
       };
     }
     load(s) {
@@ -1755,6 +2060,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         p.gk = a[24]; p.dk = a[25]; p.mass = a[26]; p.wx = a[27]; p.wy = a[28]; p.wT = a[29];
         p.knocked = !!a[30]; p.smat = a[31]; p.cdTime = a[32]; p.sg = a[33] || 0;
         p.sdq = a[34] ? 1 : 0; if (a[35] >= 0) p.sd = a[35]; else delete p.sd;
+        p.pc = a[36] || 0;
       });
       this.events.length = 0;
     }
@@ -2577,6 +2883,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     meadow: { bg: ['#86d0f7', '#e0f6ff'], fill: '#8d5b35', rim: '#4a2c17', side: ['#6d4428', '#7f5131'], grass: ['#3b9b2e', '#69cb4c'], green: ['#4fba3e', '#9be97b'], rock: ['#6b717f', '#9ea5b1'], sand: ['#d6af59', '#f4db92'], ice: ['#79c9ee', '#ddf6ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#4ab3f1', '#1d64a8'], flag: '#ff4d5e' },
     candy: { bg: ['#ffc2e1', '#fff2f9'], fill: '#c4589c', rim: '#6d1f52', side: ['#a3437f', '#b14d8b'], grass: ['#ff79b9', '#ffb8db'], green: ['#59d39a', '#a9f3cd'], rock: ['#8455c4', '#b996ea'], sand: ['#f5cb78', '#ffe8b3'], ice: ['#93e3ff', '#e6fbff'], spring: ['#7b1fa2', '#d17bff'], sticky: ['#5fa313', '#b9ec4a'], water: ['#5fc9f5', '#2a7cc0'], flag: '#ffd23f' },
     space: { bg: ['#171c42', '#323a78'], fill: '#565d92', rim: '#1b1e3d', side: ['#454b7c', '#4d5486'], grass: ['#38c3d6', '#9feaf4'], green: ['#4ccf79', '#a2f1bb'], rock: ['#7c81ad', '#aeb2df'], sand: ['#d4b56c', '#f0dc9f'], ice: ['#8bd9f7', '#e3f8ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#3f9df0', '#1b4fa0'], flag: '#ff4d5e' },
+    snow: { bg: ['#9fd3f2', '#eef8ff'], fill: '#7f93a8', rim: '#2c3e52', side: ['#6a7f95', '#74899f'], grass: ['#dfeef9', '#ffffff'], green: ['#58c46a', '#a9ecb2'], rock: ['#5f7186', '#93a5ba'], sand: ['#e9d7a6', '#fbf0cf'], ice: ['#7fd2f4', '#e6fbff'], spring: ['#d81b60', '#ff6fa8'], sticky: ['#5fa313', '#b9ec4a'], water: ['#5cbcef', '#1f5f9e'], flag: '#ff3d55' },
+    lava: { bg: ['#1c0b10', '#5b1a12'], fill: '#3d2a2d', rim: '#0e0607', side: ['#33232a', '#3a282e'], grass: ['#5a4a46', '#8a776d'], green: ['#4caf50', '#93df7f'], rock: ['#4e3a3a', '#7a5d58'], sand: ['#b98a4a', '#e2b874'], ice: ['#77c6e6', '#d6f4ff'], spring: ['#ff6d00', '#ffb347'], sticky: ['#5fa313', '#b9ec4a'], water: ['#ffb02e', '#d1360a'], wave: 'rgba(255,240,170,0.8)', flag: '#ffd23f' },
     canyon: { bg: ['#ffb37c', '#ffe9c9'], fill: '#c46f3d', rim: '#5e2c12', side: ['#a35a2f', '#b56437'], grass: ['#9fa63b', '#d2ca60'], green: ['#6aac3a', '#a8dc6a'], rock: ['#94512f', '#c67c4d'], sand: ['#ebc278', '#fbe4a8'], ice: ['#8fd3f0', '#dff7ff'], spring: ['#c2185b', '#ff5fa2'], sticky: ['#5fa313', '#b9ec4a'], water: ['#3cb6c6', '#1c7890'], flag: '#2d7ff9' },
   };
   const BANDS = { side: [12, 5], rock: [20, 10], grass: [28, 15], ice: [26, 14], green: [28, 15], spring: [22, 12], sand: [36, 26], sticky: [30, 20] };
@@ -3256,7 +3564,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // shot starts the moment they let go and reaches the host in time to start on the same tick there.
   // Each snapshot is replayed forward with the shots that came after it, and small corrections are
   // eased in on screen instead of jumping.
-  const BUILD = '5c4f0f07f5';
+  const BUILD = '526ac2ba3c';
   const SEAT_COLORS = ['#ffd23f', '#ff5d73', '#4cc9f0', '#b388ff'];
   const SNAP_EVERY = 1, SYNC_EVERY = 4, BOT_AFTER = 6; // the physics is bit-for-bit deterministic (only + − × ÷ and sqrt), so snapshots are a safety net
   const Online = {
@@ -3893,14 +4201,17 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     const g = x.createLinearGradient(0, 0, 0, c.height); g.addColorStop(0, TH.bg[0]); g.addColorStop(1, TH.bg[1]);
     x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
     x.setTransform(z, 0, 0, z, (c.width - C.W * z) / 2, (c.height - C.H * z) / 2);
+    x.fillStyle = 'rgba(255,255,255,0.22)'; for (const f of C.fans) if (f.x1 - f.x0 < C.W + 200) x.fillRect(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0);
     x.fillStyle = TH.water[0]; for (const wt of rc.water) x.fill(wt.path);
     x.fillStyle = TH.fill; x.fill(rc.solid, 'nonzero');
     x.save(); x.clip(rc.solid, 'nonzero'); x.lineJoin = 'round';
+    if (rc.looks.length) paintLooks(x, rc);
     for (const k of BAND_ORDER) { const b = rc.bands[k]; if (!b || k === 'side') continue; x.strokeStyle = TH[k][1]; x.lineWidth = 26; x.stroke(b); }
     x.restore();
     x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.moveTo(C.cupX, C.cupY); x.lineTo(C.cupX, C.cupY - 90); x.stroke();
     x.fillStyle = TH.flag; x.beginPath(); x.moveTo(C.cupX, C.cupY - 90); x.lineTo(C.cupX + 46, C.cupY - 74); x.lineTo(C.cupX, C.cupY - 58); x.closePath(); x.fill();
     x.fillStyle = '#fff'; x.beginPath(); x.arc(C.tee.x, C.tee.y - 12, 12, 0, TAU); x.fill();
+    C.portals.forEach((q, i) => { x.strokeStyle = PORTAL_COL[i % PORTAL_COL.length]; x.lineWidth = 12; for (const [px, py] of [[q.ix, q.iy], [q.ox, q.oy]]) { x.beginPath(); x.ellipse(px, py, 20, 26, 0, 0, TAU); x.stroke(); } });
   }
 
   // ------------------------------------------------------------ events from the world
@@ -3929,6 +4240,13 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         Sound.stick();
         if (mine && p.mat === 8 && !(Save.tips & 4)) { toast('Stuck to the goo! Shoot off it, but a hit can knock you loose'); Save.tips |= 4; store(); }
         break;
+      case 'portal': {
+        const q = w.course.portals.find(o => Math.abs(o.ox - e.x) < 2 && Math.abs(o.oy - e.y) < 2), col = q ? PORTAL_COL[w.course.portals.indexOf(q) % PORTAL_COL.length] : '#fff';
+        for (let i = 0; i < 14; i++) { const a = rnd(0, TAU), v = rnd(60, 180); spawn(e.x, e.y, Math.cos(a) * v, Math.sin(a) * v, rnd(0.3, 0.55), rnd(2, 4), i % 2 ? col : '#ffffff', 0); }
+        if (q) puff(q.ix, q.iy, 6, col);
+        Sound.tone(300, 0.22, 'sine', 0.2 * near(e.x, e.y), 1400);
+        break;
+      }
       case 'boom': boomFX(e.x, e.y); Sound.boom(near(e.x, e.y)); if (near(e.x, e.y) > 0.6) G.shake = 0.4; if (mine && e.n > 0 && G.mode !== 'menu') moment('getout'); break;
       case 'rest':
         if (mine && G.mode === 'match' && !(Save.tips & 1)) { toast('Drag the map to look around while you wait'); Save.tips |= 1; store(); }
@@ -3972,10 +4290,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     const sp = S.powerToSpeed(a.power, G.armed, me);
     a.vx = a.ux * sp; a.vy = a.uy * sp;
   }
-  // ---- you can't hit further than you can see: while aiming, the camera (at its normal zoom)
-  // centres on the whole flight up to where it lands, and a swing that would land off screen is
-  // held to the strongest one that fits.
-  const aimMinZoom = () => playZoom(G.world.course) * 0.995;
+  // ---- while aiming, the camera centres on the whole flight up to where it lands
   function aimBox(me, C) {
     let x0 = me.x, x1 = me.x, y0 = me.y, y1 = me.y;
     const add = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
@@ -4013,7 +4328,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     const kind = G.armed, bp = S.ballParams(me, kind), k = bp.k, t = S.coneT(me, kind);
     a.putt = S.isPutt(me);
     a.half = a.putt ? t * 100 : (2 * Math.atan(t) * 180) / Math.PI;
-    a.box = null; a.capped = false;
+    a.box = null;
     if (a.putt) { // a short stretch of the roll: direction and pace, not the finish spot
       a.cap = 1; a.power = a.raw;
       const sp = S.powerToSpeed(a.power, kind, me), v = S.launchVel(me, a.ux * sp, a.uy * sp, kind, 0);
@@ -4021,27 +4336,12 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       G.aimRes = S.probe(C, me.x, me.y, v[0] * k, v[1] * k, bp, 0.45, { path: G.aimPath });
       return;
     }
-    // If you've moved the view, it stays put and the shot has to land inside what it shows.
-    // Otherwise the camera frames the shot at its normal zoom and the shot has to fit on screen.
-    // A forecast that never comes down (it sails over everything) used to look short, because only
-    // its first seconds were measured, so it went through at full power: it now counts as too far.
-    const minZ = aimMinZoom(), v = G.panned ? viewRect() : null;
-    const landed = () => !(G.aimRes.status === 'timeout' || G.aimResL.status === 'timeout' || G.aimResR.status === 'timeout');
-    const fits = b => landed() && (v ? b.x0 >= v.x0 && b.x1 <= v.x1 && b.y0 >= v.y0 && b.y1 <= v.y1 : boxZoom(b) >= minZ);
+    // Power is exactly what you pull, at every angle: the same pull is the same launch speed whichever
+    // way you aim. (The swing used to be held back to whatever would land on screen, so some angles
+    // hit much harder than others.) The camera zooms out a little instead, to show where it lands.
     aimPaths(me, C, kind, bp, a.raw);
-    let box = aimBox(me, C);
-    if (!fits(box) && a.raw > 0.02) {
-      let lo = 0, hi = a.raw;
-      for (let it = 0; it < 7; it++) {
-        const mid = (lo + hi) / 2;
-        aimPaths(me, C, kind, bp, mid);
-        if (fits(aimBox(me, C))) lo = mid; else hi = mid;
-      }
-      aimPaths(me, C, kind, bp, lo);
-      box = aimBox(me, C);
-      a.cap = lo; a.power = lo; a.capped = true;
-    } else { a.cap = 1; a.power = a.raw; }
-    a.box = box;
+    a.cap = 1; a.power = a.raw;
+    a.box = aimBox(me, C);
   }
   function onDown(e) {
     Sound.unlock();
@@ -4160,14 +4460,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   }
 
   // ------------------------------------------------------------ per-frame client update
-  // the bots' shots must fit the same screen-sized box yours do (see aimMinZoom / aimBox)
-  function botReach() {
-    const z = aimMinZoom(), l = layout();
-    return { w: (W - 24) / z - 92, h: (H - l.top - l.bot - 16) / z - 82 };
-  }
   function updateBots(dt) {
     let budget = 5;
-    const reach = G.mode === 'menu' ? null : botReach();
+    const reach = null; // same rule as yours: any pull, any angle, no reach limit
     for (const b of G.bots) {
       const bp = G.world.players[b.pid];
       if (G.world.shootout && (bp.out || bp.sdq || bp.strokes >= 1)) { b.aiming = 0; continue; }
@@ -4289,7 +4584,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         tx = fx; ty = fy + off;
         if (f.pid === G.me && G.aim && G.aim.valid && G.aim.box) {
           const b = G.aim.box;
-          tx = (b.x0 + b.x1) / 2; ty = (b.y0 + b.y1) / 2 + (l.bot - l.top) / (2 * tz); // normal zoom, framed on the shot
+          tz = Math.min(tz, Math.max(tz * 0.6, boxZoom(b))); // framed on the whole shot, zooming out a little if it's long
+          tx = (b.x0 + b.x1) / 2; ty = (b.y0 + b.y1) / 2 + (l.bot - l.top) / (2 * tz);
         } else if (f.pid === G.me && G.aim && G.aim.valid && G.aimPath.length > 1) {
           const n = G.aimPath.length;
           tx = lerp(fx, G.aimPath[n - 2], 0.4); ty = lerp(fy, G.aimPath[n - 1], 0.4) + off;
@@ -4448,7 +4744,52 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       addPoly(path, wt.p, true);
       rc.water.push({ path, x0: wt.x0, x1: wt.x1, y0: wt.y0, y1: wt.y1, grad: null });
     }
+    rc.looks = solids.filter(q => q.look).map(q => {
+      const path = new Path2D(); addPoly(path, q.p, true);
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let i = 0; i < q.p.length; i += 2) { x0 = Math.min(x0, q.p[i]); x1 = Math.max(x1, q.p[i]); y0 = Math.min(y0, q.p[i + 1]); y1 = Math.max(y1, q.p[i + 1]); }
+      return { look: q.look, path, x0, y0, x1, y1 };
+    });
     return rc;
+  }
+  // painted solids (drawing only): a striped lighthouse tower, a lit lamp room, a red roof
+  function paintLooks(x, rc) {
+    for (const d of rc.looks) {
+      x.save(); x.clip(d.path);
+      const w = d.x1 - d.x0, h = d.y1 - d.y0;
+      if (d.look === 'stripes') {
+        x.fillStyle = '#fbfbf8'; x.fillRect(d.x0, d.y0, w, h);
+        x.fillStyle = '#e0352b'; const band = h / 4;
+        for (let k = 1; k < 4; k += 2) x.fillRect(d.x0, d.y0 + k * band, w, band);
+        x.fillStyle = 'rgba(0,0,0,0.13)'; x.fillRect(d.x0 + w * 0.68, d.y0, w * 0.32, h); // shade on the far side
+      } else if (d.look === 'glass') {
+        const g = x.createLinearGradient(0, d.y0, 0, d.y1); g.addColorStop(0, '#fffbe0'); g.addColorStop(1, '#ffc531');
+        x.fillStyle = g; x.fillRect(d.x0, d.y0, w, h);
+        x.strokeStyle = '#33424f'; x.lineWidth = 4;
+        for (let k = 1; k < 3; k++) { const px = d.x0 + (w * k) / 3; x.beginPath(); x.moveTo(px, d.y0); x.lineTo(px, d.y1); x.stroke(); }
+        x.lineWidth = 7; x.strokeRect(d.x0, d.y0, w, h);
+      } else if (d.look === 'roof') {
+        x.fillStyle = '#c62c25'; x.fillRect(d.x0, d.y0, w, h);
+        x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(d.x0, d.y0, w * 0.4, h);
+      }
+      x.restore();
+    }
+  }
+  // the lamp's beam turning round: long when it points along the coast, gone when it faces you
+  function drawBeams(rc) {
+    if (!rc.looks.length) return;
+    const t = G.time * 0.9;
+    for (const d of rc.looks) {
+      if (d.look !== 'glass') continue;
+      const c = Math.cos(t), len = Math.abs(c) * 620, cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2;
+      if (len < 20) continue;
+      const dir = c > 0 ? 1 : -1, spread = 0.1 + 0.06 * (1 - Math.abs(c));
+      const g = ctx.createLinearGradient(cx, cy, cx + dir * len, cy);
+      g.addColorStop(0, 'rgba(255,240,170,0.3)'); g.addColorStop(1, 'rgba(255,240,170,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(cx, cy - 6); ctx.lineTo(cx + dir * len, cy - len * spread); ctx.lineTo(cx + dir * len, cy + len * spread); ctx.lineTo(cx, cy + 6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
   }
 
   // ------------------------------------------------------------ drawing helpers
@@ -4482,9 +4823,12 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     if (G.shake > 0) { sx = (Math.random() - 0.5) * 16 * G.shake; sy = (Math.random() - 0.5) * 16 * G.shake; }
     ctx.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - cam.x * z + sx), DPR * (H / 2 - cam.y * z + sy));
     if (C.open) drawBounds(C);
+    drawFans(C);
     drawWater(TH, rc);
     drawTerrain(TH, rc);
+    drawBeams(rc);
     drawCup(C, TH);
+    drawPortals(C);
     drawTrails(w);
     drawGolfers(w);
     drawBalls(w);
@@ -4492,6 +4836,48 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     if (G.aim && G.me >= 0) drawAim(w);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     drawHUD(w);
+  }
+  // moving air: a pale box with chevrons drifting the way it blows (stronger air drifts faster)
+  function drawFans(C) {
+    for (const f of C.fans) {
+      const w = f.x1 - f.x0, h = f.y1 - f.y0;
+      if (w > C.W + 200 && h > C.H + 200) continue; // low gravity over the whole hole: nothing to draw
+      const m = Math.hypot(f.ax, f.ay) || 1, ux = f.ax / m, uy = f.ay / m;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(f.x0, f.y0, w, h); ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(f.x0, f.y0, w, h);
+      ctx.translate(f.x0 + w / 2, f.y0 + h / 2); ctx.rotate(Math.atan2(uy, ux));
+      const along = Math.abs(w * ux) + Math.abs(h * uy), across = Math.abs(w * uy) + Math.abs(h * ux), step = 46, lane = 40;
+      const off = (G.time * (60 + 70 * Math.min(3, m))) % step;
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let a = -along / 2 - step + off; a < along / 2 + step; a += step)
+        for (let c = -across / 2 + lane / 2; c < across / 2; c += lane) {
+          const k = ((Math.round((c + across) / lane) & 1) ? step / 2 : 0), x = a + k;
+          ctx.moveTo(x - 7, c - 8); ctx.lineTo(x + 3, c); ctx.lineTo(x - 7, c + 8);
+        }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // portals: each pair has its own colour; the mouth swirls inward, the exit has a bright rim
+  const PORTAL_COL = ['#ff8a1f', '#b14bff', '#29c5f6'];
+  function drawPortals(C) {
+    C.portals.forEach((q, i) => {
+      const col = PORTAL_COL[i % PORTAL_COL.length], r = CFG.PORTAL_R, t = G.time;
+      for (const [x, y, mouth] of [[q.ix, q.iy, true], [q.ox, q.oy, false]]) {
+        ctx.save(); ctx.translate(x, y);
+        ctx.fillStyle = mouth ? 'rgba(10,6,24,0.8)' : 'rgba(255,255,255,0.18)';
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.78, r, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = mouth ? 6 : 4; ctx.stroke();
+        ctx.strokeStyle = mouth ? 'rgba(255,255,255,0.75)' : col; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+        for (let k = 0; k < 3; k++) {
+          const a = (mouth ? -t : t) * 3 + k * TAU / 3;
+          ctx.beginPath(); ctx.ellipse(0, 0, r * 0.45, r * 0.6, 0, a, a + 1.2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    });
   }
   // open holes have invisible side walls and no floor: tint outside, dashed edges
   function drawBounds(C) {
@@ -4507,7 +4893,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     for (const wt of rc.water) {
       if (!wt.grad) { wt.grad = ctx.createLinearGradient(0, wt.y0, 0, wt.y1 + 20); wt.grad.addColorStop(0, TH.water[0]); wt.grad.addColorStop(1, TH.water[1]); }
       ctx.fillStyle = wt.grad; ctx.fill(wt.path);
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.strokeStyle = TH.wave || 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2; ctx.beginPath();
       for (let x = wt.x0; x <= wt.x1 + 0.1; x += 8) { const y = wt.y0 + Math.sin(x * 0.08 + G.time * 3) * 1.3; if (x === wt.x0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
       ctx.stroke();
     }
@@ -4519,6 +4905,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     ctx.fillStyle = TH.fill; ctx.fill(rc.solid, 'nonzero');
     ctx.save();
     ctx.clip(rc.solid, 'nonzero');
+    if (rc.looks.length) paintLooks(ctx, rc);
     ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 44; ctx.stroke(rc.air);
     for (const k of BAND_ORDER) {
       const b = rc.bands[k];
@@ -4824,7 +5211,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       const el = Math.round((Math.atan2(-G.aim.uy, Math.abs(G.aim.ux)) * 180) / Math.PI);
       const x = toSX(me.x), y = toSY(me.y);
       const txt = G.aim.putt ? `Putt ${G.aim.dir > 0 ? '→' : '←'} ${Math.round(G.aim.power * 100)}% · ±${Math.max(0, G.aim.half || 0).toFixed(G.aim.half < 1 ? 1 : 0)}% pace`
-        : `${G.aim.capped ? 'Max' : Math.round(G.aim.power * 100) + '%'} · ${el}° · ±${Math.max(0.1, G.aim.half || 0).toFixed(G.aim.half < 1 ? 1 : 0)}°`;
+        : `${Math.round(G.aim.power * 100)}% · ${el}° · ±${Math.max(0.1, G.aim.half || 0).toFixed(G.aim.half < 1 ? 1 : 0)}°`;
       pill(clamp(x, 90, W - 90), y < 190 ? y + 52 : y - 64, txt, powerColor(G.aim.power), `900 14px ${UI}`);
     }
     if (w.phase === 'countdown') {
@@ -4926,7 +5313,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   }
   start();
   // handy for debugging and tests
-  window.__teerush = { G, S, Save, Online, Admin, Clip, CLIPS, clipLoad, moment, myTune, aimPreview, aimBox, boxZoom, aimMinZoom, startMatch, startPractice, startAttract, showMenu, showHoleResult, showFinal, advance, applyTune };
+  window.__teerush = { G, S, Save, Online, Admin, Clip, CLIPS, clipLoad, moment, myTune, aimPreview, aimBox, boxZoom, playZoom, startMatch, startPractice, startAttract, showMenu, showHoleResult, showFinal, advance, applyTune };
 })();
 
 </script>
