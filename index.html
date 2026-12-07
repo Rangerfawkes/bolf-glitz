@@ -700,7 +700,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     ENERGY_MAX: 10,
     ENERGY_PER_SEC: 0.5,
     COUNTDOWN: 3,
-    FINISH_GRACE: 10,     // after the first ball drops, the rest get this long
+    FINISH_GRACE: 15,     // after the first ball drops, the rest get this long (15 s, as the ball is in slow motion)
     PUTT_FRAC: 0.57,      // on the green every shot is a putt: rolls along the ground, at most this much of full power
     CUP_SKIP: 100,        // a ball rolling across the cup faster than this skips over it
     BUMP: 0.55,           // a resting ball hit by a normal ball takes this share of the hitter's speed
@@ -714,6 +714,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     PORTAL_R: 24,         // a ball whose centre comes this close to a portal's mouth goes through
     PORTAL_CD: 0.6,       // seconds before the same ball can use a portal again
     SPIN_HW: 6,           // spinner arm half-thickness (px)
+    PACE: 0.6,            // ball physics runs at this share of real time: 1 = full speed, lower = slow
+                          // motion. Same shots and distances, just slower to watch (tuning: pace)
     SPIN_HUB: 10,         // spinner hub radius (px)
     SPIN_E: 0.8,          // bounce off a spinner (relative to the arm's own motion)
     SPIN_MU: 0.1,         // grip of a spinner arm
@@ -773,7 +775,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // networked match would send the host's tuning to every peer along with the course spec.
   const BASE = { G: CFG.G, MAX_SPEED: CFG.MAX_SPEED, ENERGY_PER_SEC: CFG.ENERGY_PER_SEC, PUTT_FRAC: CFG.PUTT_FRAC };
   const M_E0 = M_E.slice(), M_MU0 = M_MU.slice();
-  const TUNE = { power: 1, roll: 1, green: 1, putt: 1, bounce: 1, gravity: 1, bump: CFG.BUMP, skip: CFG.CUP_SKIP, cooldown: 5, grace: CFG.FINISH_GRACE, target: CFG.TARGET, aim: 1, energy: 1, bots: 0.8, botaim: 1.6 };
+  const TUNE = { power: 1, roll: 1, green: 1, putt: 1, bounce: 1, gravity: 1, bump: CFG.BUMP, skip: CFG.CUP_SKIP, cooldown: 5, grace: CFG.FINISH_GRACE, target: CFG.TARGET, aim: 1, energy: 1, bots: 0.8, botaim: 1.6, pace: CFG.PACE };
   function setTuning(t) {
     const v = Object.assign({}, TUNE);
     if (t) for (const k of Object.keys(TUNE)) if (typeof t[k] === 'number' && isFinite(t[k])) v[k] = t[k];
@@ -783,6 +785,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     CFG.ENERGY_PER_SEC = BASE.ENERGY_PER_SEC * v.energy;
     CFG.BUMP = v.bump; CFG.CUP_SKIP = v.skip; CFG.CD_SCALE = v.cooldown / 5; CFG.FINISH_GRACE = v.grace;
     CFG.TARGET = Math.max(1, Math.round(v.target)); CFG.AIM_SCALE = v.aim;
+    CFG.PACE = Math.min(1.5, Math.max(0.2, v.pace));
     for (let i = 0; i < M_MU.length; i++) {
       const r = i === 1 ? v.green : i === 0 || i === 3 ? v.roll : 1; // roll = longer rolls, so less friction
       M_MU[i] = M_MU0[i] / Math.max(0.05, r);
@@ -1883,10 +1886,11 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     const path = opts && opts.path, stopAtImpact = opts && opts.stopAtImpact, stopAtLand = opts && opts.stopAtLand, box = opts && opts.box;
     if (box) { box.x0 = box.x1 = x; box.y0 = box.y1 = y; } // extent of the flight up to where it first lands
     let t = 0, fx = NaN, fy = NaN, landed = false, ticks = 0;
+    const pace = CFG.PACE, tp0 = t0 * pace, step = DT * pace; // physics clock, as in World.step
     while (t < maxT) {
-      const n = substeps(b.vx * b.vx + b.vy * b.vy), h = DT / n;
+      const n = substeps((b.vx * b.vx + b.vy * b.vy) * pace * pace), h = step / n;
       for (let s = 0; s < n; s++) {
-        const fl = integrate(b, h, C, t0 + t + s * h);
+        const fl = integrate(b, h, C, tp0 + t + s * h);
         if (box && !landed) { if (b.x < box.x0) box.x0 = b.x; if (b.x > box.x1) box.x1 = b.x; if (b.y < box.y0) box.y0 = b.y; if (b.y > box.y1) box.y1 = b.y; }
         if (fl & 1) {
           if (fx !== fx) {
@@ -1905,9 +1909,9 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         if (hz === 2) return { status: 'holed', x: C.cupX, y: C.cupY, t, fx, fy };
         if (hz >= 4) return { status: 'splash', x: b.x, y: b.y, t, fx, fy };
       }
-      t += DT; ticks++;
+      t += step; ticks++;
       if (path && (ticks & 3) === 0) path.push(b.x, b.y);
-      if (restCheck(b, DT)) return { status: 'rest', x: b.x, y: b.y, t, fx, fy };
+      if (restCheck(b, step)) return { status: 'rest', x: b.x, y: b.y, t, fx, fy };
     }
     return { status: 'timeout', x: b.x, y: b.y, t, fx, fy };
   }
@@ -2012,7 +2016,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         if (p.cd > 0 && p.state === REST) p.cd = Math.max(0, p.cd - DT);
         if (p.state === SPLASH) { p.splashT -= DT; if (p.splashT <= 0) this._respawn(p); }
       }
-      const t0 = (this.tick - 1) * DT; // course time at the start of this step (spinners)
+      // the ball, spinners, fans and portals run on the physics clock: real time x pace (slow motion)
+      const pace = CFG.PACE, t0 = (this.tick - 1) * DT * pace; // course time at the start of this step
       if (C.spinners.length) for (const p of P) {
         if (p.state !== REST || p.place || p.out) continue;
         const vx = p.vx, vy = p.vy, x = p.x, y = p.y;
@@ -2023,7 +2028,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       let v2max = 0;
       for (const p of P) if (p.state === MOVE) { const v2 = p.vx * p.vx + p.vy * p.vy; if (v2 > v2max) v2max = v2; }
       if (v2max > 0) {
-        const n = substeps(v2max), h = DT / n;
+        const n = substeps(v2max * pace * pace), h = (DT * pace) / n;
         for (let s = 0; s < n; s++) {
           for (const p of P) { p.ox = p.x; p.oy = p.y; } // where every ball started this substep
           for (const p of P) {
@@ -2048,8 +2053,8 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
       }
       for (const p of P) {
         if (p.state !== MOVE) continue;
-        p.moveT += DT;
-        if (restCheck(p, DT)) {
+        p.moveT += DT * pace;
+        if (restCheck(p, DT * pace)) {
           if (solidAt(C, p.x, p.y)) this._respawn(p); // last line of defence: never stop inside the ground
           else { this._settle(p); ev.push({ t: 'rest', pid: p.pid }); }
         }
@@ -3073,6 +3078,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   const pct = v => Math.round(v * 100) + '%';
   const TUNE_UI = [
     { g: 'Ball' },
+    { k: 'pace', name: 'Ball speed', tip: 'How fast the ball moves. Lower is slow motion: the same shots go the same distance, just slower to watch', min: 0.3, max: 1, step: 0.05, f: pct },
     { k: 'power', name: 'Shot power', tip: 'How far a full swing goes', min: 0.5, max: 1.5, step: 0.05, f: pct },
     { k: 'roll', name: 'Roll on fairway', tip: 'How far the ball rolls after it lands anywhere except the green', min: 0.3, max: 2, step: 0.05, f: pct },
     { k: 'bounce', name: 'Bounce', tip: 'How high it bounces off the ground', min: 0, max: 1.6, step: 0.05, f: pct },
@@ -3723,7 +3729,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
   // shot starts the moment they let go and reaches the host in time to start on the same tick there.
   // Each snapshot is replayed forward with the shots that came after it, and small corrections are
   // eased in on screen instead of jumping.
-  const BUILD = '000d27ff94';
+  const BUILD = '8f9cb3821b';
   const SEAT_COLORS = ['#ffd23f', '#ff5d73', '#4cc9f0', '#b388ff'];
   const SNAP_EVERY = 1, SYNC_EVERY = 4, BOT_AFTER = 6; // the physics is bit-for-bit deterministic (only + − × ÷ and sqrt), so snapshots are a safety net
   const Online = {
@@ -4750,7 +4756,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
         } else if (f.pid === G.me && G.aim && G.aim.valid && G.aimPath.length > 1) {
           const n = G.aimPath.length;
           tx = lerp(fx, G.aimPath[n - 2], 0.4); ty = lerp(fy, G.aimPath[n - 1], 0.4) + off;
-        } else if (f.state === STATE.MOVE) { tx += f.vx * 0.2; ty += f.vy * 0.12; }
+        } else if (f.state === STATE.MOVE) { const k = S.CFG.PACE; tx += f.vx * 0.2 * k; ty += f.vy * 0.12 * k; } // lead the ball by the same real time at any pace
       }
     }
     if (snap) { cam.x = tx; cam.y = ty; cam.z = tz; }
@@ -5025,7 +5031,7 @@ h2{font:400 32px/1.05 "Lilita One",Nunito,sans-serif}
     drawWater(TH, rc);
     drawTerrain(TH, rc);
     drawBeams(rc);
-    if (C.spinners.length) drawSpinners(ctx, C, TH, G.world.tick * S.DT);
+    if (C.spinners.length) drawSpinners(ctx, C, TH, G.world.tick * S.DT * S.CFG.PACE); // physics clock
     drawCup(C, TH);
     drawPortals(C);
     drawTrails(w);
